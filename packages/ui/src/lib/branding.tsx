@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 
 /**
  * Per-install branding. Optional; the framework renders a generic "Business
@@ -48,6 +48,13 @@ export interface Branding {
    * - `'light'` — light background + dark text in both modes.
    */
   headerBackground?: 'dark' | 'light';
+  /**
+   * The browser tab title. Defaults to `businessName`. The static `<title>`
+   * in index.html still shows until the app mounts, so set both.
+   */
+  title?: string;
+  /** Favicon URL. When omitted, whatever index.html links stays. */
+  faviconUrl?: string;
 }
 
 const Ctx = createContext<Branding | null>(null);
@@ -59,7 +66,27 @@ export function BrandingProvider({
   value: Branding | null;
   children: ReactNode;
 }): JSX.Element {
+  const title = value?.title ?? value?.businessName;
+  const faviconUrl = value?.faviconUrl;
+  useEffect(() => {
+    if (title) document.title = title;
+  }, [title]);
+  useEffect(() => {
+    if (!faviconUrl) return;
+    let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.href = faviconUrl;
+  }, [faviconUrl]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** Classes that flip a monochrome logo with the theme (see `logoTone`). Size classes are the caller's. */
+export function logoToneClass(tone: Branding['logoTone']): string {
+  return tone === 'light' ? 'invert dark:invert-0' : tone === 'dark' ? 'dark:invert' : '';
 }
 
 export function useBranding(): Branding | null {

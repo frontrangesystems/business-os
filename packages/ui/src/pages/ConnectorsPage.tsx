@@ -138,7 +138,7 @@ export function ConnectorsPage(): JSX.Element {
           <button
             className={`rounded-sm px-3 py-1 font-medium transition-colors ${
               tab === 'configured'
-                ? 'bg-accent text-white'
+                ? 'bg-accent text-accent-fg'
                 : 'text-ink-600 hover:text-ink-900 dark:text-ink-300 dark:hover:text-ink-100'
             }`}
             onClick={() => setTab('configured')}
@@ -148,7 +148,7 @@ export function ConnectorsPage(): JSX.Element {
           <button
             className={`rounded-sm px-3 py-1 font-medium transition-colors ${
               tab === 'available'
-                ? 'bg-accent text-white'
+                ? 'bg-accent text-accent-fg'
                 : 'text-ink-600 hover:text-ink-900 dark:text-ink-300 dark:hover:text-ink-100'
             }`}
             onClick={() => setTab('available')}
@@ -161,7 +161,7 @@ export function ConnectorsPage(): JSX.Element {
         ) : (
           <>
         {error && (
-          <div className="card border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">{error}</div>
+          <div className="rounded-lg notice-bad p-4 text-sm">{error}</div>
         )}
         {!caps && <div className="text-sm text-ink-500 dark:text-ink-400">Loading…</div>}
         {caps?.map((cap) => (
@@ -509,7 +509,7 @@ function AddForm(props: {
         </div>
       )}
       {error && (
-        <div className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+        <div className="mt-3 rounded notice-bad px-3 py-2 text-sm">
           {error}
         </div>
       )}
@@ -731,8 +731,8 @@ function InstanceCard(props: {
                   Cancel
                 </button>
               </div>
-              {credsSaved && <div className="mt-1 text-xs text-ok">Saved (encrypted).</div>}
-              {credsError && <div className="mt-1 text-xs text-bad">{credsError}</div>}
+              {credsSaved && <div className="mt-1 text-xs text-ok-ink">Saved (encrypted).</div>}
+              {credsError && <div className="mt-1 text-xs text-bad-ink">{credsError}</div>}
             </div>
           )}
           {props.authKind === 'custom' && hasCredSchema && (
@@ -786,7 +786,7 @@ function InstanceCard(props: {
           </ConfirmDialog>
         </div>
         {testError && (
-          <div className="mt-2 text-xs text-bad">{testError}</div>
+          <div className="mt-2 text-xs text-bad-ink">{testError}</div>
         )}
       </div>
       {/* settings section */}
@@ -801,7 +801,7 @@ function InstanceCard(props: {
             onChange={setDraftSettings}
           />
           {settingsError && (
-            <div className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+            <div className="mt-3 rounded notice-bad px-3 py-2 text-xs">
               {settingsError}
             </div>
           )}
@@ -824,7 +824,7 @@ function InstanceCard(props: {
             >
               {settingsSaveState === 'saving' ? 'Saving…' : 'Save settings'}
             </button>
-            {settingsSaveState === 'ok' && <span className="text-xs text-ok">Saved.</span>}
+            {settingsSaveState === 'ok' && <span className="text-xs text-ok-ink">Saved.</span>}
           </div>
         </div>
       )}
@@ -845,7 +845,7 @@ function InstanceCard(props: {
             noAutofill
           />
           {credsError && (
-            <div className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+            <div className="mt-3 rounded notice-bad px-3 py-2 text-xs">
               {credsError}
             </div>
           )}

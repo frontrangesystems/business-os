@@ -129,7 +129,7 @@ export function AuditPage(): JSX.Element {
         </div>
 
         {error && (
-          <div className="card border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">{error}</div>
+          <div className="rounded-lg notice-bad p-4 text-sm">{error}</div>
         )}
         {!entries ? (
           <div className="text-sm text-ink-500 dark:text-ink-400">Loading…</div>

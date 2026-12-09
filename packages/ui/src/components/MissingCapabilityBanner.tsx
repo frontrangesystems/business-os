@@ -76,7 +76,7 @@ export function MissingCapabilityBanner({
   if (!missing || missing.length === 0) return null;
 
   return (
-    <div className="mb-4 rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-100">
+    <div className="mb-4 rounded notice-warn px-4 py-3 text-sm">
       <div className="font-semibold">
         {missing.length === 1 ? 'A capability needs configuring' : 'Capabilities need configuring'}
       </div>
@@ -101,7 +101,7 @@ export function MissingCapabilityBanner({
         )}
       </div>
       <div className="mt-2">
-        <Link to="/connectors" className="font-medium text-amber-900 underline dark:text-amber-100">
+        <Link to="/connectors" className="font-medium text-warn-ink underline">
           Configure connectors →
         </Link>
       </div>

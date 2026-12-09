@@ -62,7 +62,7 @@ export function Users(): JSX.Element {
 
         <section className="card p-6">
           <h2 className="section-heading mb-4">All users</h2>
-          {error && <div className="mb-3 text-sm text-bad">{error}</div>}
+          {error && <div className="mb-3 text-sm text-bad-ink">{error}</div>}
           {users === null ? (
             <div className="text-sm text-ink-500 dark:text-ink-400">Loading…</div>
           ) : users.length === 0 ? (
@@ -166,7 +166,7 @@ function AddUserForm(props: { onCreated: () => Promise<void>; roleOptions: Array
             </div>
           </div>
         </div>
-        {error && <div className="mt-3 text-sm text-bad">{error}</div>}
+        {error && <div className="mt-3 text-sm text-bad-ink">{error}</div>}
         {ok && (
           <div className="mt-3 text-sm text-ink-500 dark:text-ink-400">
             User created — invite email sent.
@@ -280,7 +280,7 @@ function UserRow(props: { user: ManagedUser; onChanged: () => Promise<void>; rol
         </button>
       </div>
 
-      {error && <div className="mt-2 text-sm text-bad">{error}</div>}
+      {error && <div className="mt-2 text-sm text-bad-ink">{error}</div>}
     </div>
   );
 }

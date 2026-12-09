@@ -66,6 +66,23 @@ describe('scaffoldClient', () => {
     expect(top.some((f) => f.endsWith('.tmpl'))).toBe(false);
   });
 
+  it('emits theme.css and a preset-based tailwind config', async () => {
+    const dir = await freshTmp();
+    const result = await scaffoldClient({ slug: 'themed-client', targetDir: join(dir, 'themed-client-os') });
+
+    const theme = await readFile(join(result.targetDir, 'src/ui/theme.css'), 'utf8');
+    expect(theme).toContain(':root');
+    expect(theme).toContain('.dark');
+
+    const main = await readFile(join(result.targetDir, 'src/ui/main.tsx'), 'utf8');
+    // The skin loads after the framework styles, so its overrides win.
+    expect(main.indexOf("import './theme.css'")).toBeGreaterThan(main.indexOf('/styles.css'));
+
+    const tw = await readFile(join(result.targetDir, 'tailwind.config.js'), 'utf8');
+    expect(tw).toContain('presets: [businessOsPreset]');
+    expect(tw).not.toMatch(/#[0-9a-f]{6}/i);
+  });
+
   it('generates a fresh SECRETS_KEY when not provided', async () => {
     const dir = await freshTmp();
     const result = await scaffoldClient({

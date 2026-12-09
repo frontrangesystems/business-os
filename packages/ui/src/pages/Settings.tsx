@@ -201,7 +201,7 @@ function EnrollTotp(props: { onChange: () => Promise<void> }): JSX.Element {
         <button className="btn-primary" onClick={start}>
           Enroll two-factor
         </button>
-        {error && <div className="mt-2 text-xs text-bad">{error}</div>}
+        {error && <div className="mt-2 text-xs text-bad-ink">{error}</div>}
       </div>
     );
   }
@@ -245,7 +245,7 @@ function EnrollTotp(props: { onChange: () => Promise<void> }): JSX.Element {
       </div>
 
       {error && (
-        <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+        <div className="rounded notice-bad px-3 py-2 text-sm">
           {error}
         </div>
       )}
@@ -308,7 +308,7 @@ function DisableTotp(props: { onChange: () => Promise<void> }): JSX.Element {
         />
       </div>
       {error && (
-        <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+        <div className="rounded notice-bad px-3 py-2 text-sm">
           {error}
         </div>
       )}
@@ -390,7 +390,7 @@ function ComposioApiKeySection(): JSX.Element {
         </p>
         <div className="flex items-center gap-2">
           {loadError && (
-            <span className="text-xs text-red-600 dark:text-red-400">Could not load status — refresh to retry.</span>
+            <span className="text-xs text-bad-ink">Could not load status — refresh to retry.</span>
           )}
           {!loadError && configured === null && (
             <span className="text-xs text-ink-400 dark:text-ink-500">Loading…</span>
@@ -418,7 +418,7 @@ function ComposioApiKeySection(): JSX.Element {
             </>
           )}
           {saved && !showInput && (
-            <span className="text-xs text-green-700 dark:text-green-400">Saved successfully.</span>
+            <span className="text-xs text-ok-ink">Saved successfully.</span>
           )}
         </div>
       </div>
@@ -442,7 +442,7 @@ function ComposioApiKeySection(): JSX.Element {
             />
           </div>
           {error && (
-            <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+            <div className="rounded notice-bad px-3 py-2 text-sm">
               {error}
             </div>
           )}
