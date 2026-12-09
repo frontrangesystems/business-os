@@ -116,7 +116,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
             </AlertDialog.Description>
           )}
           {error && (
-            <div className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+            <div className="mt-3 rounded notice-bad px-3 py-2 text-sm">
               {error}
             </div>
           )}

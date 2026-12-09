@@ -112,7 +112,7 @@ export function ModulesAdmin(): JSX.Element {
         description="Configure installed modules and pick which connector instance each one uses."
       />
       <div className="space-y-6 p-8">
-        {error && <div className="text-sm text-red-600 dark:text-red-400">{error}</div>}
+        {error && <div className="text-sm text-bad-ink">{error}</div>}
         {modules.length === 0 && !error && (
           <div className="text-sm text-ink-500 dark:text-ink-400">No modules installed.</div>
         )}

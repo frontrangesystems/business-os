@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { ApiError } from '../lib/api';
+import { logoToneClass, useBranding } from '../lib/branding';
 
 export function Login(): JSX.Element {
   const { state, login } = useAuth();
@@ -12,6 +13,7 @@ export function Login(): JSX.Element {
   const [needsTotp, setNeedsTotp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const branding = useBranding();
 
   if (state.kind === 'authenticated') {
     return <Navigate to={loc.state?.from ?? '/agents'} replace />;
@@ -48,7 +50,14 @@ export function Login(): JSX.Element {
         className="card w-full max-w-sm space-y-5 p-8 shadow"
       >
         <header>
-          <h1 className="text-lg font-semibold tracking-tight">Business OS</h1>
+          {branding?.logoUrl && (
+            <img
+              src={branding.logoUrl}
+              alt=""
+              className={`mb-4 h-10 w-auto max-w-full object-contain object-left ${logoToneClass(branding.logoTone)}`}
+            />
+          )}
+          <h1 className="text-lg font-semibold tracking-tight">{branding?.businessName ?? 'Business OS'}</h1>
           <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">
             Sign in to the operator console.
           </p>
@@ -104,7 +113,7 @@ export function Login(): JSX.Element {
         )}
 
         {error && (
-          <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+          <div className="rounded notice-bad px-3 py-2 text-sm">
             {error}
           </div>
         )}

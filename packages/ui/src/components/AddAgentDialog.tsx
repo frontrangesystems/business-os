@@ -117,7 +117,7 @@ export function AddAgentDialog(props: {
           </div>
           <div className="flex-1 overflow-y-auto p-6">
             {error && (
-              <div className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+              <div className="mb-4 rounded notice-bad p-3 text-sm">
                 {error}
               </div>
             )}

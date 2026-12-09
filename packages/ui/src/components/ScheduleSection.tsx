@@ -101,7 +101,7 @@ export function ScheduleSection({ slug }: { slug: string }): JSX.Element {
 
   if (error) {
     return (
-      <div className="card border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+      <div className="rounded-lg notice-bad p-4 text-sm">
         Schedule: {error}
       </div>
     );

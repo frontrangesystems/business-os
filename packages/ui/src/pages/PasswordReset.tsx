@@ -47,7 +47,7 @@ export function PasswordResetRequest(): JSX.Element {
         </header>
 
         {submitted ? (
-          <div className="rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900 dark:border-green-800 dark:bg-green-900/30 dark:text-green-200">
+          <div className="rounded notice-ok px-3 py-2 text-sm">
             If <span className="font-mono">{email}</span> matches an account, a
             reset link is on its way. Check your inbox.
           </div>
@@ -68,7 +68,7 @@ export function PasswordResetRequest(): JSX.Element {
               />
             </div>
             {error && (
-              <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+              <div className="rounded notice-bad px-3 py-2 text-sm">
                 {error}
               </div>
             )}
@@ -177,7 +177,7 @@ export function PasswordResetComplete(): JSX.Element {
         </div>
 
         {error && (
-          <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+          <div className="rounded notice-bad px-3 py-2 text-sm">
             {error}
           </div>
         )}

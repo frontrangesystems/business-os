@@ -102,7 +102,7 @@ export function AgentsList(): JSX.Element {
       />
       <div className="p-6 sm:p-8">
         {error && (
-          <div className="card mb-4 border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/30 dark:text-red-200">
+          <div className="rounded-lg mb-4 notice-bad p-4 text-sm">
             {error}
           </div>
         )}

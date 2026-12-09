@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
-import { useBranding } from '../lib/branding';
+import { logoToneClass, useBranding } from '../lib/branding';
 import { Api, type WireAudience } from '../lib/api';
 
 interface ModuleNav {
@@ -116,15 +116,8 @@ export function Shell(): JSX.Element {
             <img
               src={branding.logoUrl}
               alt={branding.businessName}
-              className={
-                // Monochrome logos flip with the theme so they always
-                // contrast with the header background.
-                branding.logoTone === 'light'
-                  ? 'mb-2 h-8 w-auto invert dark:invert-0'
-                  : branding.logoTone === 'dark'
-                    ? 'mb-2 h-8 w-auto dark:invert'
-                    : 'mb-2 h-8 w-auto'
-              }
+              // Monochrome logos flip with the theme so they always contrast with the header background.
+              className={`mb-2 h-8 w-auto ${logoToneClass(branding.logoTone)}`}
             />
           )}
           <div className="text-sm font-semibold tracking-tight">
