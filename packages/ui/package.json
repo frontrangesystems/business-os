@@ -1,6 +1,6 @@
 {
   "name": "@frontrangesystems/business-os-ui",
-  "version": "0.0.25",
+  "version": "0.0.26",
   "description": "Operator UI for Business OS installs. Library (createOperatorApp) + a default pre-built bundle.",
   "type": "module",
   "main": "./src/lib/manifest.ts",
@@ -34,6 +34,7 @@
     "@frontrangesystems/business-os-module-sdk": "workspace:^",
     "@radix-ui/react-alert-dialog": "^1.1.16",
     "@radix-ui/react-dialog": "^1.1.16",
+    "lucide-react": "^1.89.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.26.0",
