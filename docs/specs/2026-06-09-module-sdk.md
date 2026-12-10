@@ -125,6 +125,7 @@ Without the `/api/` prefix, both share the same path and a hard navigation to `/
 export interface ModuleUiPage {
   path: string;                                       // subpath under /modules/<slug>/
   navLabel?: string;                                  // shown in sidebar if set
+  navIcon?: NavIcon;                                  // sidebar icon, one of NAV_ICONS
   Component: ComponentType<Record<string, never>>;    // React component
   audience?: AudienceTag;                             // per-page override
 }
@@ -138,6 +139,8 @@ export interface ModuleUiPage {
 ### Sidebar nav
 - Pages with `navLabel` set are surfaced in the sidebar under the module's `displayName`.
 - Pages without `navLabel` are reachable by direct URL only (detail pages, modals).
+- `navIcon` names an icon from `NAV_ICONS` (exported by module-sdk), drawn from Lucide beside the label. The list is closed so the UI bundles only those icons; a missing or unknown name leaves a blank slot so labels stay aligned. Icons are decorative (`aria-hidden`).
+- A module's index page (`path: ''`) is active only on its own URL, not on the module's other pages.
 
 ### Component shape
 - React 18, function component, no props.

@@ -3,12 +3,13 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { logoToneClass, useBranding } from '../lib/branding';
 import { Api, type WireAudience } from '../lib/api';
+import { NavIcon } from './NavIcon';
 
 interface ModuleNav {
   slug: string;
   displayName: string;
   defaultAudience?: WireAudience;
-  pages: Array<{ path: string; navLabel?: string; audience?: WireAudience }>;
+  pages: Array<{ path: string; navLabel?: string; navIcon?: string; audience?: WireAudience }>;
 }
 
 /**
@@ -134,16 +135,16 @@ export function Shell(): JSX.Element {
           </div>
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 p-3 text-sm">
-          <NavItem to="/dashboard">Dashboard</NavItem>
-          <NavItem to="/agents">Agents</NavItem>
+          <NavItem to="/dashboard" icon="layout-dashboard">Dashboard</NavItem>
+          <NavItem to="/agents" icon="bot">Agents</NavItem>
           {/* Connectors/Providers are an admin-only area — all writes there are
               requireRole('admin')-gated server-side, so hide the nav entry from
               non-admins (the route is guarded too). */}
-          {isAdmin && <NavItem to="/connectors">Connectors</NavItem>}
+          {isAdmin && <NavItem to="/connectors" icon="plug">Connectors</NavItem>}
           {visibleModules.length > 0 && <SidebarLabel>Modules</SidebarLabel>}
           {visibleModules.map((m) =>
             m.pages.length === 0 ? (
-              <NavItem key={m.slug} to={`/modules/${m.slug}`}>
+              <NavItem key={m.slug} to={`/modules/${m.slug}`} icon="briefcase">
                 {m.displayName}
               </NavItem>
             ) : (
@@ -153,6 +154,9 @@ export function Shell(): JSX.Element {
                   <NavItem
                     key={`${m.slug}-${p.path}`}
                     to={`/modules/${m.slug}${p.path ? '/' + p.path : ''}`}
+                    icon={p.navIcon}
+                    // A module's index page is a prefix of its other pages; match it exactly.
+                    end={!p.path}
                   >
                     {p.navLabel}
                   </NavItem>
@@ -160,11 +164,11 @@ export function Shell(): JSX.Element {
             ),
           )}
           <SidebarLabel>Operator</SidebarLabel>
-          {isAdmin && <NavItem to="/status">Status</NavItem>}
-          <NavItem to="/audit">Audit log</NavItem>
-          {isAdmin && <NavItem to="/modules-admin">Modules</NavItem>}
-          {isAdmin && <NavItem to="/users">Users</NavItem>}
-          <NavItem to="/settings">Account</NavItem>
+          {isAdmin && <NavItem to="/status" icon="activity">Status</NavItem>}
+          <NavItem to="/audit" icon="scroll-text">Audit log</NavItem>
+          {isAdmin && <NavItem to="/modules-admin" icon="boxes">Modules</NavItem>}
+          {isAdmin && <NavItem to="/users" icon="user-cog">Users</NavItem>}
+          <NavItem to="/settings" icon="user-circle">Account</NavItem>
         </nav>
         <div className="border-t border-ink-200 px-5 py-4 text-xs text-ink-500 dark:border-ink-800 dark:text-ink-400">
           <div className="truncate font-mono">{user?.email ?? '—'}</div>
@@ -225,19 +229,21 @@ export function Shell(): JSX.Element {
   );
 }
 
-function NavItem({ to, children }: { to: string; children: React.ReactNode }): JSX.Element {
+function NavItem({ to, icon, end, children }: { to: string; icon?: string; end?: boolean; children: React.ReactNode }): JSX.Element {
   return (
     <NavLink
       to={to}
+      end={end}
       className={({ isActive }) =>
-        `rounded-md px-3 py-2 transition-colors ${
+        `flex items-center gap-2.5 rounded-md px-3 py-2 transition-colors ${
           isActive
             ? 'bg-accent/10 font-medium text-accent dark:bg-accent/20'
             : 'text-ink-600 hover:bg-ink-50 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-ink-100'
         }`
       }
     >
-      {children}
+      <NavIcon name={icon} />
+      <span className="min-w-0 truncate">{children}</span>
     </NavLink>
   );
 }
