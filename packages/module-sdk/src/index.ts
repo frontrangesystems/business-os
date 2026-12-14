@@ -217,6 +217,19 @@ export type RegisterRoutes<TSettings = unknown> = (
 ) => void | Promise<void>;
 
 /**
+ * Icons a sidebar entry can show, by name. The operator UI draws each from
+ * Lucide; a name not in this list shows no icon. Kept as a closed list so the
+ * UI bundles only these.
+ */
+export const NAV_ICONS = [
+  'activity', 'bar-chart', 'bot', 'boxes', 'briefcase', 'building', 'calendar', 'check-circle',
+  'clipboard', 'contact', 'file-text', 'history', 'inbox', 'layout-dashboard', 'list-ordered',
+  'mail', 'message-square', 'plug', 'scroll-text', 'search', 'settings', 'tag', 'target',
+  'user-circle', 'user-cog', 'users',
+] as const;
+export type NavIcon = (typeof NAV_ICONS)[number];
+
+/**
  * A UI page a module contributes. The operator UI sticks these under
  * `/modules/<slug>/<path>` in its router and renders the Component there.
  *
@@ -234,6 +247,8 @@ export interface ModuleUiPage {
    * via direct URL but not in the nav (useful for detail pages).
    */
   navLabel?: string;
+  /** Icon beside the sidebar label. One of NAV_ICONS; omitted means none. */
+  navIcon?: NavIcon;
   /** React component rendered inside the operator shell. */
   Component: ComponentType<Record<string, never>>;
   /** Override the module's defaultAudience for this specific page. */

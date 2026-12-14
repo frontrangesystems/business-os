@@ -206,7 +206,7 @@ export const Api = {
         displayName: string;
         description: string;
         defaultAudience?: WireAudience;
-        uiPages: Array<{ path: string; navLabel?: string; audience?: WireAudience }>;
+        uiPages: Array<{ path: string; navLabel?: string; navIcon?: string; audience?: WireAudience }>;
         settings: unknown;
         settingsSchema: unknown;
         /** Connector capabilities the module binds to instances. */

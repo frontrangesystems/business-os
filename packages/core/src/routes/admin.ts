@@ -1604,6 +1604,7 @@ export function registerAdminRoutes(app: FastifyInstance): void {
             mod.uiPages?.map((p) => ({
               path: p.path,
               navLabel: p.navLabel,
+              navIcon: p.navIcon,
               audience: normalizeAudience(p.audience),
             })) ?? [],
           settings: rows[0]?.value ?? null,

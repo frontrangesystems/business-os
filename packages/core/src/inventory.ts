@@ -133,7 +133,7 @@ export interface ModulePackageLike {
   // assignable. Function-typed properties are strictly variant under
   // `strictFunctionTypes`; methods are bivariant.
   registerRoutes?(app: unknown, ctx: unknown): void | Promise<void>;
-  uiPages?: Array<{ path: string; navLabel?: string; audience?: unknown }>;
+  uiPages?: Array<{ path: string; navLabel?: string; navIcon?: string; audience?: unknown }>;
   /**
    * Contribute one card to the operator Dashboard. Mirrors module-sdk's
    * ModulePackage.dashboardContribution. Method shorthand + `never` ctx keeps
