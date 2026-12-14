@@ -5,6 +5,7 @@ Operator console. Vite + React + Tailwind.
 ## What's here
 
 - **Login** (with TOTP step-up handled inline).
+- **Sidebar.** From md up, an inline rail; open or collapsed is remembered in localStorage (`businessos.nav.open`). Below md, a drawer behind the hamburger: closed on every load, opens over the page, closes on a link, the X, a tap outside, Escape or turning wide, and never changes the desktop setting.
 - **Agents list + detail.** Auto-rendered settings form derived from the manifest's Zod schema via `zodToFieldSchema`. Manual run button, recent runs table, required-connector pills.
 - **Connectors page.** Capability → registered providers → operator-configured instances. Add instance (provider picker + display name), set encrypted credentials, expand inline settings form, activate/deactivate with capability-exclusive semantics, cascade delete.
 - **Audit log.** Filterable by action / agent / time bucket.
