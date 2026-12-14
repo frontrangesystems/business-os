@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { logoToneClass, useBranding } from '../lib/branding';
 import { Api, type WireAudience } from '../lib/api';
@@ -37,23 +37,85 @@ function readNavOpen(): boolean {
   }
 }
 
+/**
+ * Phone width (below Tailwind's md). Read synchronously, so a phone's first
+ * paint already has the sidebar closed instead of showing it and sliding shut.
+ */
+// The exact complement of Tailwind's md (min-width: 768px), so no fractional width falls between them.
+const NARROW = 'not all and (min-width: 768px)';
+function subscribeNarrow(onChange: () => void): () => void {
+  const mq = window.matchMedia(NARROW);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+}
+function useIsNarrow(): boolean {
+  return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW).matches, () => false);
+}
+
+/** React 18 doesn't know `inert`; set it on the element directly. */
+function useInert(ref: React.RefObject<HTMLElement>, on: boolean): void {
+  useEffect(() => { ref.current?.toggleAttribute('inert', on); }, [ref, on]);
+}
+
+const NAV_ID = 'bos-sidebar';
+
 export function Shell(): JSX.Element {
   const { state, isAdmin, logout } = useAuth();
   const branding = useBranding();
   const navigate = useNavigate();
   const user = state.kind === 'authenticated' ? state.user : null;
   const [modules, setModules] = useState<ModuleNav[]>([]);
-  const [navOpen, setNavOpen] = useState<boolean>(readNavOpen);
+  // Desktop: an inline rail that pushes the page, open or closed as last left (persisted).
+  const [railOpen, setRailOpen] = useState<boolean>(readNavOpen);
+  // Phone: a drawer over the page, closed on every load and never persisted,
+  // so a phone visit can't change the desktop preference.
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const narrow = useIsNarrow();
+  const navOpen = narrow ? drawerOpen : railOpen;
+  const location = useLocation();
+  const aside = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const hamburger = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(NAV_OPEN_KEY, String(navOpen));
+      window.localStorage.setItem(NAV_OPEN_KEY, String(railOpen));
     } catch {
       // localStorage unavailable (private mode / SSR) — collapse state just
       // won't persist, which is fine.
     }
-  }, [navOpen]);
+  }, [railOpen]);
+
+  // The drawer closes when the page changes (including back), and when the
+  // screen becomes wide (rotation, a resized window).
+  useEffect(() => { setDrawerOpen(false); }, [location.pathname, location.search, narrow]);
+
+  // A closed nav can't be tabbed into or read; an open drawer keeps focus inside itself.
+  // These must run before the drawer effect below: focusing an inert element does nothing.
+  useInert(aside, !navOpen);
+  useInert(mainRef, narrow && drawerOpen);
+
+  // Drawer open: Escape closes it, the page behind doesn't scroll, focus goes
+  // in; closed again: focus returns to the hamburger.
+  useEffect(() => {
+    if (!(narrow && drawerOpen)) {
+      if (wasOpen.current) hamburger.current?.focus();
+      wasOpen.current = false;
+      return;
+    }
+    wasOpen.current = true;
+    closeButton.current?.focus();
+    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') setDrawerOpen(false); };
+    document.addEventListener('keydown', onKey);
+    document.documentElement.classList.add('overflow-hidden');
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.documentElement.classList.remove('overflow-hidden');
+    };
+  }, [narrow, drawerOpen]);
 
   useEffect(() => {
     if (state.kind !== 'authenticated') return;
@@ -96,14 +158,36 @@ export function Shell(): JSX.Element {
     }));
 
   return (
-    <div className="flex h-full min-h-screen bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100">
+    <div className="flex h-full min-h-dvh bg-ink-50 text-ink-900 dark:bg-ink-950 dark:text-ink-100">
+      {narrow && (
+        // Pointer-only: the Close button in the drawer is the accessible way out.
+        <div
+          aria-hidden="true"
+          onClick={() => setDrawerOpen(false)}
+          className={`fixed inset-0 z-30 bg-ink-950/40 transition-opacity duration-200 motion-reduce:transition-none ${drawerOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        />
+      )}
       <aside
-        className={`shrink-0 overflow-hidden border-r border-ink-200 bg-white transition-[width] duration-300 ease-in-out dark:border-ink-800 dark:bg-ink-900 ${
-          navOpen ? 'w-60' : 'w-0 border-r-0'
-        }`}
+        id={NAV_ID}
+        ref={aside}
+        role={narrow ? 'dialog' : undefined}
+        aria-modal={narrow && drawerOpen ? true : undefined}
+        aria-label={narrow ? 'Menu' : undefined}
+        // Tapping a link closes the drawer, even when it's the page already open.
+        onClick={(e) => { if (narrow && (e.target as Element).closest('a')) setDrawerOpen(false); }}
+        className={
+          narrow
+            ? // Visible at once on open (so focus can land in it); hidden only after the slide out.
+              `fixed inset-y-0 left-0 z-40 w-60 overflow-y-auto overscroll-contain border-r border-ink-200 bg-white shadow-xl motion-reduce:transition-none dark:border-ink-800 dark:bg-ink-900 ${
+                drawerOpen ? 'visible translate-x-0 transition-transform duration-200 ease-out' : 'invisible -translate-x-full transition-[transform,visibility] duration-150 ease-in'
+              }`
+            : `shrink-0 overflow-hidden border-r border-ink-200 bg-white transition-[width] duration-300 ease-in-out motion-reduce:transition-none dark:border-ink-800 dark:bg-ink-900 ${
+                railOpen ? 'w-60' : 'w-0 border-r-0'
+              }`
+        }
       >
         {/* Fixed inner width so labels don't reflow while the rail animates. */}
-        <div className="flex h-full w-60 flex-col">
+        <div className="flex min-h-full w-60 flex-col">
         <div
           className={
             branding?.headerBackground === 'dark'
@@ -113,6 +197,20 @@ export function Shell(): JSX.Element {
                 : 'border-b border-ink-200 px-5 py-4 dark:border-ink-800'
           }
         >
+          {narrow && (
+            <button
+              ref={closeButton}
+              type="button"
+              aria-label="Close menu"
+              onClick={() => setDrawerOpen(false)}
+              className="float-right -mr-3 -mt-1 flex h-11 w-11 items-center justify-center rounded-md text-ink-600 hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-ink-100"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <line x1="6" y1="6" x2="18" y2="18" />
+                <line x1="18" y1="6" x2="6" y2="18" />
+              </svg>
+            </button>
+          )}
           {branding?.logoUrl && (
             <img
               src={branding.logoUrl}
@@ -174,7 +272,7 @@ export function Shell(): JSX.Element {
           <div className="truncate font-mono">{user?.email ?? '—'}</div>
           <div className="mt-2 flex items-center justify-between gap-2">
             <button
-              className="text-accent transition-colors hover:text-accent-hover hover:underline"
+              className="-mx-2 inline-flex min-h-11 items-center px-2 text-accent transition-colors hover:text-accent-hover hover:underline md:mx-0 md:min-h-0 md:px-0"
               onClick={async () => {
                 await logout();
                 navigate('/login');
@@ -191,14 +289,16 @@ export function Shell(): JSX.Element {
         </div>
         </div>
       </aside>
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main ref={mainRef} className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-3 border-b border-ink-200 bg-white/80 px-4 py-3 backdrop-blur dark:border-ink-800 dark:bg-ink-900/80">
           <button
+            ref={hamburger}
             type="button"
-            onClick={() => setNavOpen((o) => !o)}
+            onClick={() => (narrow ? setDrawerOpen((o) => !o) : setRailOpen((o) => !o))}
             aria-label={navOpen ? 'Collapse menu' : 'Open menu'}
             aria-expanded={navOpen}
-            className="rounded-md p-2 text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-ink-100"
+            aria-controls={NAV_ID}
+            className="flex h-11 w-11 items-center justify-center rounded-md md:h-auto md:w-auto md:p-2 text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-ink-100"
           >
             <svg
               width="20"
@@ -235,7 +335,7 @@ function NavItem({ to, icon, end, children }: { to: string; icon?: string; end?:
       to={to}
       end={end}
       className={({ isActive }) =>
-        `flex items-center gap-2.5 rounded-md px-3 py-2 transition-colors ${
+        `flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2 transition-colors md:min-h-0 ${
           isActive
             ? 'bg-accent/10 font-medium text-accent dark:bg-accent/20'
             : 'text-ink-600 hover:bg-ink-50 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-ink-100'
