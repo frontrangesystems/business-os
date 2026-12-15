@@ -20,10 +20,8 @@ import { requireUser, requireRole } from './_require-user.js';
 import { collectDashboardCards } from '../modules.js';
 import {
   resolveSystemEmailConfig,
+  saveSystemEmailConfig,
   sendTestEmail,
-  RESEND_SECRET_SCOPE,
-  RESEND_SECRET_KEY,
-  SYSTEM_EMAIL_SETTINGS_SCOPE,
 } from '../system-email.js';
 import { APP_VERSION } from '../version.js';
 import { zodToFieldSchema } from '../zod-form.js';
@@ -1842,23 +1840,11 @@ export function registerAdminRoutes(app: FastifyInstance): void {
       return;
     }
     const { apiKey, fromAddress } = body.data;
+    await saveSystemEmailConfig(req.deps, { apiKey, fromAddress }, req.user!.id);
     if (apiKey !== undefined) {
-      if (apiKey === null) await req.deps.secrets.delete(RESEND_SECRET_SCOPE, RESEND_SECRET_KEY);
-      else await req.deps.secrets.put(RESEND_SECRET_SCOPE, RESEND_SECRET_KEY, apiKey);
       await req.audit(apiKey === null ? 'admin.platform.system_email.api_key.clear' : 'admin.platform.system_email.api_key.update', {});
     }
     if (fromAddress !== undefined) {
-      if (fromAddress === null) {
-        await req.deps.db.delete(settingsTable).where(eq(settingsTable.scope, SYSTEM_EMAIL_SETTINGS_SCOPE));
-      } else {
-        await req.deps.db
-          .insert(settingsTable)
-          .values({ scope: SYSTEM_EMAIL_SETTINGS_SCOPE, value: { fromAddress }, updatedBy: req.user!.id })
-          .onConflictDoUpdate({
-            target: settingsTable.scope,
-            set: { value: { fromAddress }, updatedAt: new Date(), updatedBy: req.user!.id },
-          });
-      }
       await req.audit(fromAddress === null ? 'admin.platform.system_email.from.clear' : 'admin.platform.system_email.from.update', {});
     }
     return { ok: true as const };
@@ -1878,11 +1864,15 @@ export function registerAdminRoutes(app: FastifyInstance): void {
       await req.audit('admin.platform.system_email.test', { ok: true });
       return { ok: true as const, sentTo: req.user!.email };
     } catch (err: unknown) {
+      // Only a Resend error carries a `cause` name; anything else (DB, decrypt) is ours.
       const cause = (err as { cause?: { name?: unknown } }).cause;
-      const name = typeof cause?.name === 'string' ? cause.name : 'send_failed';
+      const name = typeof cause?.name === 'string' ? cause.name : null;
       req.log.error({ err }, 'system email test send failed');
-      await req.audit('admin.platform.system_email.test', { ok: false, error: name });
-      reply.code(502).send({ error: 'send_failed', hint: `Resend refused the email (${name}).` });
+      await req.audit('admin.platform.system_email.test', { ok: false, error: name ?? 'internal' });
+      reply.code(502).send({
+        error: 'send_failed',
+        hint: name ? `Resend refused the email (${name}).` : 'The test email could not be sent; see the server log.',
+      });
       return;
     }
   });

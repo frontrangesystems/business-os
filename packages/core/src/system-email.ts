@@ -16,6 +16,7 @@ import { Resend } from 'resend';
 import { eq } from 'drizzle-orm';
 import { settings, type Db } from '@frontrangesystems/business-os-db';
 import type { SecretsStore } from './secrets/index.js';
+import { INVITE_TTL_MS, PASSWORD_RESET_TTL_MS } from './auth/password-reset.js';
 
 export const RESEND_SECRET_SCOPE = 'platform:resend';
 export const RESEND_SECRET_KEY = 'api_key';
@@ -68,6 +69,29 @@ export async function resolveSystemEmailConfig(
   };
 }
 
+/**
+ * Saves (string) or clears (null) the key and the From address; an omitted
+ * field is left alone. Clearing falls back to env, then the default.
+ */
+export async function saveSystemEmailConfig(
+  deps: SystemEmailDeps,
+  change: { apiKey?: string | null; fromAddress?: string | null },
+  userId: string,
+): Promise<void> {
+  if (change.apiKey === null) await deps.secrets.delete(RESEND_SECRET_SCOPE, RESEND_SECRET_KEY);
+  else if (change.apiKey !== undefined) await deps.secrets.put(RESEND_SECRET_SCOPE, RESEND_SECRET_KEY, change.apiKey);
+
+  if (change.fromAddress === null) {
+    await deps.db.delete(settings).where(eq(settings.scope, SYSTEM_EMAIL_SETTINGS_SCOPE));
+  } else if (change.fromAddress !== undefined) {
+    const value = { fromAddress: change.fromAddress };
+    await deps.db
+      .insert(settings)
+      .values({ scope: SYSTEM_EMAIL_SETTINGS_SCOPE, value, updatedBy: userId })
+      .onConflictDoUpdate({ target: settings.scope, set: { value, updatedAt: new Date(), updatedBy: userId } });
+  }
+}
+
 interface SystemMessage {
   to: string;
   subject: string;
@@ -100,29 +124,34 @@ async function sendSystemEmail(deps: SystemEmailDeps, msg: SystemMessage): Promi
   return true;
 }
 
-function linkBlock(url: string, label: string): string {
+function describeTtl(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  return minutes % 60 === 0 ? `${minutes / 60} hours` : `${minutes} minutes`;
+}
+
+function linkBlock(url: string, label: string, ttlMs: number): string {
   return `
       <p>
         <a href="${url}">${label}</a>
       </p>
-      <p>This link expires in 15 minutes.</p>
+      <p>This link expires in ${describeTtl(ttlMs)}.</p>
       <p style="font-size:12px;color:#666;">Or copy and paste this URL into your browser:<br>${url}</p>`;
 }
 
 /**
  * Sends a password-reset email to `to` containing the `resetUrl`.
- * No-ops (with a warning log) when no Resend key is configured.
+ * Returns false (with a warning log) when no Resend key is configured.
  */
 export async function sendPasswordResetEmail(
   deps: SystemEmailDeps,
   to: string,
   resetUrl: string,
-): Promise<void> {
-  await sendSystemEmail(deps, {
+): Promise<boolean> {
+  return sendSystemEmail(deps, {
     to,
     subject: 'Reset your password',
     html: `
-      <p>You requested a password reset.</p>${linkBlock(resetUrl, 'Click here to reset your password')}
+      <p>You requested a password reset.</p>${linkBlock(resetUrl, 'Click here to reset your password', PASSWORD_RESET_TTL_MS)}
       <p>If you didn't request this, you can safely ignore this email.</p>
     `,
   });
@@ -131,19 +160,19 @@ export async function sendPasswordResetEmail(
 /**
  * Sends a new user their invite: a link to set their password (the same
  * /reset flow). If it lapses, "Forgot password" on the sign-in page sends a
- * fresh one. No-ops (with a warning log) when no Resend key is configured.
+ * fresh one. Returns false (with a warning log) when no Resend key is configured.
  */
 export async function sendInviteEmail(
   deps: SystemEmailDeps,
   to: string,
   setPasswordUrl: string,
   appName: string,
-): Promise<void> {
-  await sendSystemEmail(deps, {
+): Promise<boolean> {
+  return sendSystemEmail(deps, {
     to,
     subject: `You've been invited to ${appName}`,
     html: `
-      <p>An account has been created for you on ${appName}. Set your password to sign in.</p>${linkBlock(setPasswordUrl, 'Set your password')}
+      <p>An account has been created for you on ${appName}. Set your password to sign in.</p>${linkBlock(setPasswordUrl, 'Set your password', INVITE_TTL_MS)}
       <p>If it has expired, use "Forgot password" on the sign-in page to get a new link.</p>
     `,
   });

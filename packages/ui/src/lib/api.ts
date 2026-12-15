@@ -11,13 +11,6 @@ export type { FriendlySchedule } from '@frontrangesystems/business-os-agent-sdk'
 
 // Re-exported so anonymous routes (password reset, etc.) can call the raw api
 // helper without importing from the typed Api object.
-export interface SystemEmailSettings {
-  keyConfigured: boolean;
-  keySource: 'db' | 'env' | null;
-  fromAddress: string;
-  fromSource: 'db' | 'env' | 'default';
-}
-
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -27,6 +20,13 @@ export class ApiError extends Error {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+export interface SystemEmailSettings {
+  keyConfigured: boolean;
+  keySource: 'db' | 'env' | null;
+  fromAddress: string;
+  fromSource: 'db' | 'env' | 'default';
 }
 
 interface RequestOpts {
@@ -241,7 +241,7 @@ export const Api = {
     email: string;
     displayName?: string;
     roles?: string[];
-  }) => api<{ user: ManagedUser }>('/api/users', { method: 'POST', body }),
+  }) => api<{ user: ManagedUser; inviteSent: boolean }>('/api/users', { method: 'POST', body }),
   setUserRoles: (id: string, roles: string[]) =>
     api<{ ok: true; roles: string[] }>(`/api/users/${id}/roles`, {
       method: 'PATCH',

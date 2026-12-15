@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
-import { auditLog, settings, userRoles } from '@frontrangesystems/business-os-db';
+import { desc, eq } from 'drizzle-orm';
+import { auditLog, passwordResetTokens, settings, userRoles } from '@frontrangesystems/business-os-db';
 import { freshDb, pgReachable, TEST_DATABASE_URL } from './_db.js';
 
 // Resend is mocked so nothing leaves the machine; everything else (secrets,
@@ -94,7 +94,7 @@ d('system email', () => {
 
   describe('sending', () => {
     it('does not call Resend without a key', async () => {
-      await expect(sendPasswordResetEmail(deps, 'u@example.com', 'https://x/reset?token=1')).resolves.toBeUndefined();
+      await expect(sendPasswordResetEmail(deps, 'u@example.com', 'https://x/reset?token=1')).resolves.toBe(false);
       expect(sendMock).not.toHaveBeenCalled();
     });
 
@@ -127,6 +127,26 @@ d('system email', () => {
       expect(msg.html).not.toContain('You requested a password reset');
     });
 
+    it('forgot password sends with the saved key', async () => {
+      await deps.secrets.put('platform:resend', 'api_key', 'db-key');
+      const r = await app.inject({ method: 'POST', url: '/auth/password-reset/request', payload: { email: 'user@example.com' } });
+      expect(r.statusCode).toBe(200);
+      const [key, msg] = sendMock.mock.calls[0] as [string, Record<string, string>];
+      expect(key).toBe('db-key');
+      expect(msg.subject).toBe('Reset your password');
+      expect(msg.html).toContain('expires in 15 minutes');
+    });
+
+    it('creating a user without a key says no invite went out', async () => {
+      const r = await app.inject({
+        method: 'POST', url: '/api/users', headers: { cookie: adminCookie },
+        payload: { email: 'uninvited@example.com', roles: [] },
+      });
+      expect(r.statusCode).toBe(201);
+      expect(r.json().inviteSent).toBe(false);
+      expect(sendMock).not.toHaveBeenCalled();
+    });
+
     it('creating a user sends the invite', async () => {
       await deps.secrets.put('platform:resend', 'api_key', 'db-key');
       const r = await app.inject({
@@ -134,8 +154,14 @@ d('system email', () => {
         payload: { email: 'invitee@example.com', displayName: 'Invitee', roles: [] },
       });
       expect(r.statusCode).toBe(201);
+      expect(r.json().inviteSent).toBe(true);
       const [, msg] = sendMock.mock.calls[0] as [string, Record<string, string>];
       expect(msg.to).toBe('invitee@example.com');
+      expect(msg.html).toContain('expires in 72 hours');
+      const [tok] = await env.db.select().from(passwordResetTokens).orderBy(desc(passwordResetTokens.createdAt)).limit(1);
+      const hours = (tok!.expiresAt.getTime() - Date.now()) / 3_600_000;
+      expect(hours).toBeGreaterThan(71);
+      expect(hours).toBeLessThanOrEqual(72);
       expect(msg.subject).toBe("You've been invited to Thunder");
       expect(msg.html).toMatch(/\/reset\?token=/);
     });
@@ -172,6 +198,14 @@ d('system email', () => {
       expect(clear.statusCode).toBe(200);
       const after = await app.inject({ method: 'GET', url: '/api/platform/system-email', headers: { cookie: adminCookie } });
       expect(after.json()).toEqual({ keyConfigured: false, keySource: null, fromAddress: 'env@example.com', fromSource: 'env' });
+    });
+
+    it('clearing the key falls back to RESEND_API_KEY', async () => {
+      vi.stubEnv('RESEND_API_KEY', 'env-key');
+      await deps.secrets.put('platform:resend', 'api_key', 'db-key');
+      await app.inject({ method: 'PUT', url: '/api/platform/system-email', headers: { cookie: adminCookie }, payload: { apiKey: null } });
+      const r = await app.inject({ method: 'GET', url: '/api/platform/system-email', headers: { cookie: adminCookie } });
+      expect(r.json()).toMatchObject({ keyConfigured: true, keySource: 'env' });
     });
 
     it('rejects a From that is not an email and an empty key', async () => {
