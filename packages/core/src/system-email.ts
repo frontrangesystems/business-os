@@ -21,7 +21,7 @@ import { INVITE_TTL_MS, PASSWORD_RESET_TTL_MS } from './auth/password-reset.js';
 export const RESEND_SECRET_SCOPE = 'platform:resend';
 export const RESEND_SECRET_KEY = 'api_key';
 export const SYSTEM_EMAIL_SETTINGS_SCOPE = 'platform:system-email';
-export const DEFAULT_FROM_ADDRESS = 'noreply@frontrangesystems.com';
+export const DEFAULT_FROM_ADDRESS = 'noreply@updates.frontrangesystems.com';
 
 export interface SystemEmailDeps {
   db: Db;

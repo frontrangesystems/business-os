@@ -14,8 +14,12 @@ export function Settings(): JSX.Element {
   return (
     <div>
       <PageHeader
-        title="Settings"
-        description="Account-level settings for the operator console."
+        title={isAdmin ? 'Account & system' : 'Account'}
+        description={
+          isAdmin
+            ? 'Your account, plus the install-wide integrations and system email only admins change.'
+            : 'Your account settings for the operator console.'
+        }
       />
       <div className="mx-auto max-w-3xl space-y-6 p-6 sm:p-8">
         <section className="card p-6">

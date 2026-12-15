@@ -266,7 +266,7 @@ export function Shell(): JSX.Element {
           <NavItem to="/audit" icon="scroll-text">Audit log</NavItem>
           {isAdmin && <NavItem to="/modules-admin" icon="boxes">Modules</NavItem>}
           {isAdmin && <NavItem to="/users" icon="user-cog">Users</NavItem>}
-          <NavItem to="/settings" icon="user-circle">Account</NavItem>
+          <NavItem to="/settings" icon="user-circle">{isAdmin ? 'Account & system' : 'Account'}</NavItem>
         </nav>
         <div className="border-t border-ink-200 px-5 py-4 text-xs text-ink-500 dark:border-ink-800 dark:text-ink-400">
           <div className="truncate font-mono">{user?.email ?? '—'}</div>
