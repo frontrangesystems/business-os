@@ -18,6 +18,11 @@ import {
 } from '@frontrangesystems/business-os-agent-sdk';
 import { requireUser, requireRole } from './_require-user.js';
 import { collectDashboardCards } from '../modules.js';
+import {
+  resolveSystemEmailConfig,
+  saveSystemEmailConfig,
+  sendTestEmail,
+} from '../system-email.js';
 import { APP_VERSION } from '../version.js';
 import { zodToFieldSchema } from '../zod-form.js';
 import { AGENT_REFRESH_CHANNEL } from '../agent-refresh.js';
@@ -1804,6 +1809,72 @@ export function registerAdminRoutes(app: FastifyInstance): void {
     await req.deps.secrets.put('platform:composio', 'api_key', body.data.apiKey);
     await req.audit('admin.platform.composio.api_key.update', {});
     return { ok: true as const };
+  });
+
+  // ---------- GET /api/platform/system-email ----------
+  // What system email (password resets, invites) will send with, and where each
+  // value comes from. Never reveals the key — only whether one is set.
+  app.get('/api/platform/system-email', { preHandler: [requireUser, requireRole('admin')] }, async (req) => {
+    const c = await resolveSystemEmailConfig(req.deps);
+    return {
+      keyConfigured: !!c.apiKey,
+      keySource: c.keySource,
+      fromAddress: c.fromAddress,
+      fromSource: c.fromSource,
+    };
+  });
+
+  // ---------- PUT /api/platform/system-email ----------
+  // Save or clear the Resend key and the From address. A string saves, null
+  // clears (falling back to env, then the default), and an omitted field is left
+  // alone. Takes effect on the next send; no restart. Values never reach the audit log.
+  app.put('/api/platform/system-email', { preHandler: [requireUser, requireRole('admin')] }, async (req, reply) => {
+    const body = z
+      .object({
+        apiKey: z.string().trim().min(1).nullable().optional(),
+        fromAddress: z.string().trim().email().nullable().optional(),
+      })
+      .safeParse(req.body);
+    if (!body.success) {
+      reply.code(400).send({ error: 'invalid_input', hint: 'apiKey must be non-empty and fromAddress an email address, or null to clear' });
+      return;
+    }
+    const { apiKey, fromAddress } = body.data;
+    await saveSystemEmailConfig(req.deps, { apiKey, fromAddress }, req.user!.id);
+    if (apiKey !== undefined) {
+      await req.audit(apiKey === null ? 'admin.platform.system_email.api_key.clear' : 'admin.platform.system_email.api_key.update', {});
+    }
+    if (fromAddress !== undefined) {
+      await req.audit(fromAddress === null ? 'admin.platform.system_email.from.clear' : 'admin.platform.system_email.from.update', {});
+    }
+    return { ok: true as const };
+  });
+
+  // ---------- POST /api/platform/system-email/test ----------
+  // Sends a test email to the signed-in admin's own address (never one from the
+  // request). On a Resend failure returns its error name only: the message can
+  // contain addresses.
+  app.post('/api/platform/system-email/test', { preHandler: [requireUser, requireRole('admin')] }, async (req, reply) => {
+    try {
+      const sent = await sendTestEmail(req.deps, req.user!.email);
+      if (!sent) {
+        reply.code(409).send({ error: 'not_configured', hint: 'Save a Resend API key first.' });
+        return;
+      }
+      await req.audit('admin.platform.system_email.test', { ok: true });
+      return { ok: true as const, sentTo: req.user!.email };
+    } catch (err: unknown) {
+      // Only a Resend error carries a `cause` name; anything else (DB, decrypt) is ours.
+      const cause = (err as { cause?: { name?: unknown } }).cause;
+      const name = typeof cause?.name === 'string' ? cause.name : null;
+      req.log.error({ err }, 'system email test send failed');
+      await req.audit('admin.platform.system_email.test', { ok: false, error: name ?? 'internal' });
+      reply.code(502).send({
+        error: 'send_failed',
+        hint: name ? `Resend refused the email (${name}).` : 'The test email could not be sent; see the server log.',
+      });
+      return;
+    }
   });
 
   // ---------- GET /api/audit ----------

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
-import { Api, ApiError, type TotpEnrollResponse, type Theme } from '../lib/api';
+import { Api, ApiError, type SystemEmailSettings, type TotpEnrollResponse, type Theme } from '../lib/api';
 
 export function Settings(): JSX.Element {
   const { state, refresh } = useAuth();
@@ -52,6 +53,17 @@ export function Settings(): JSX.Element {
               Composio). Each client install has its own Composio account and key.
             </p>
             <ComposioApiKeySection />
+          </section>
+        )}
+
+        {isAdmin && (
+          <section className="card p-6">
+            <h2 className="section-heading mb-1">System email</h2>
+            <p className="mb-4 text-sm text-ink-600 dark:text-ink-400">
+              Invites and password resets go out through Resend. Changes take effect on the next
+              email; no restart or redeploy.
+            </p>
+            <SystemEmailSection />
           </section>
         )}
       </div>
@@ -393,7 +405,7 @@ function ComposioApiKeySection(): JSX.Element {
             <span className="text-xs text-bad-ink">Could not load status — refresh to retry.</span>
           )}
           {!loadError && configured === null && (
-            <span className="text-xs text-ink-400 dark:text-ink-500">Loading…</span>
+            <span className="text-xs text-ink-500 dark:text-ink-400">Loading…</span>
           )}
           {!loadError && configured === true && !showInput && (
             <>
@@ -461,6 +473,246 @@ function ComposioApiKeySection(): JSX.Element {
               Cancel
             </button>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// System email
+// ---------------------------------------------------------------------------
+
+const SOURCE_LABEL: Record<'db' | 'env' | 'default', string> = {
+  db: 'saved here',
+  env: 'from the server environment',
+  default: 'framework default',
+};
+
+function errorText(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const hint = (e.body as { hint?: unknown } | undefined)?.hint;
+    return typeof hint === 'string' ? hint : e.message;
+  }
+  return fallback;
+}
+
+type EmailAction = 'save' | 'remove-key' | 'reset-from' | 'test';
+
+// Text-size buttons reach a 44px tap target on phones.
+const SMALL_BTN = 'text-xs min-h-[44px] sm:min-h-0';
+
+function SystemEmailSection(): JSX.Element {
+  const [config, setConfig] = useState<SystemEmailSettings | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [editing, setEditing] = useState<'key' | 'from' | null>(null);
+  const [draft, setDraft] = useState('');
+  const [running, setRunning] = useState<EmailAction | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const busy = running !== null;
+
+  const load = async (): Promise<void> => {
+    try {
+      setConfig(await Api.getSystemEmailSettings());
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const run = async (which: EmailAction, action: () => Promise<string>): Promise<void> => {
+    setError(null);
+    setNotice(null);
+    setRunning(which);
+    try {
+      setNotice(await action());
+      setEditing(null);
+      setDraft('');
+      await load();
+    } catch (e: unknown) {
+      setError(errorText(e, 'Something went wrong'));
+    } finally {
+      setRunning(null);
+    }
+  };
+
+  const save = (): Promise<void> =>
+    run('save', async () => {
+      const value = draft.trim();
+      await Api.setSystemEmailSettings(editing === 'key' ? { apiKey: value } : { fromAddress: value });
+      return 'Saved.';
+    });
+
+  const startEdit = (which: 'key' | 'from'): void => {
+    setEditing(which);
+    setDraft(which === 'from' && config?.fromSource === 'db' ? config.fromAddress : '');
+    setError(null);
+    setNotice(null);
+  };
+
+  const cancelEdit = (): void => {
+    setEditing(null);
+    setDraft('');
+    setError(null);
+  };
+
+  if (loadError) {
+    return (
+      <div className="flex items-center gap-3">
+        <span className="text-xs text-bad-ink">Could not load the email settings.</span>
+        <button className={`btn-secondary ${SMALL_BTN}`} onClick={() => void load()}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+  if (!config) {
+    return <span className="text-xs text-ink-500 dark:text-ink-400">Loading…</span>;
+  }
+
+  const editForm = (which: 'key' | 'from'): JSX.Element | null =>
+    editing !== which ? null : (
+      <form
+        className="mt-3 space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (draft.trim() && !busy) void save();
+        }}
+      >
+        <div>
+          <label className="label" htmlFor={`system-email-${which}`}>
+            {which === 'key' ? 'Paste the Resend API key' : 'From address'}
+          </label>
+          <input
+            id={`system-email-${which}`}
+            type={which === 'key' ? 'password' : 'email'}
+            className="input-mono w-full max-w-sm"
+            placeholder={which === 'key' ? 're_…' : 'noreply@updates.example.com'}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+          />
+        </div>
+        {error && (
+          <div role="alert" className="rounded notice-bad px-3 py-2 text-sm">
+            {error}
+          </div>
+        )}
+        <div className="flex items-center gap-3">
+          <button type="submit" className="btn-primary" disabled={!draft.trim() || busy}>
+            {running === 'save' ? 'Saving…' : 'Save'}
+          </button>
+          <button type="button" className="btn-secondary" onClick={cancelEdit}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <div className="mb-1 text-sm font-medium text-ink-900 dark:text-ink-100">Resend API key</div>
+        <div className="flex flex-wrap items-center gap-2">
+          {config.keyConfigured ? (
+            <span className="pill-ok">configured</span>
+          ) : (
+            <span className="pill-bad">not configured</span>
+          )}
+          {config.keySource && (
+            <span className="text-xs text-ink-500 dark:text-ink-400">{SOURCE_LABEL[config.keySource]}</span>
+          )}
+          {editing !== 'key' && (
+            <button
+              className={`${config.keyConfigured ? 'btn-secondary' : 'btn-primary'} ${SMALL_BTN}`}
+              disabled={busy}
+              onClick={() => startEdit('key')}
+            >
+              {config.keySource === 'db' ? 'Replace key' : 'Set key'}
+            </button>
+          )}
+          {config.keySource === 'db' && editing !== 'key' && (
+            <ConfirmDialog
+              title="Remove the saved key?"
+              description="Invites and password resets will stop unless the server environment has its own Resend key."
+              confirmLabel="Remove key"
+              variant="danger"
+              onConfirm={() =>
+                run('remove-key', async () => {
+                  await Api.setSystemEmailSettings({ apiKey: null });
+                  return 'Saved key removed.';
+                })
+              }
+            >
+              <button className={`btn-secondary ${SMALL_BTN}`} disabled={busy}>
+                {running === 'remove-key' ? 'Removing…' : 'Remove saved key'}
+              </button>
+            </ConfirmDialog>
+          )}
+        </div>
+        {!config.keyConfigured && (
+          <p className="mt-2 text-xs text-ink-500 dark:text-ink-400">
+            Without a key, new users get no invite and Forgot password sends nothing.
+          </p>
+        )}
+        {editForm('key')}
+      </div>
+
+      <div>
+        <div className="mb-1 text-sm font-medium text-ink-900 dark:text-ink-100">From address</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="break-all font-mono text-sm text-ink-800 dark:text-ink-200">{config.fromAddress}</span>
+          <span className="text-xs text-ink-500 dark:text-ink-400">{SOURCE_LABEL[config.fromSource]}</span>
+          {editing !== 'from' && (
+            <button className={`btn-secondary ${SMALL_BTN}`} disabled={busy} onClick={() => startEdit('from')}>
+              Change
+            </button>
+          )}
+          {config.fromSource === 'db' && editing !== 'from' && (
+            <button
+              className={`btn-secondary ${SMALL_BTN}`}
+              disabled={busy}
+              onClick={() => void run('reset-from', async () => {
+                await Api.setSystemEmailSettings({ fromAddress: null });
+                return 'From address reset.';
+              })}
+            >
+              {running === 'reset-from' ? 'Resetting…' : 'Reset'}
+            </button>
+          )}
+        </div>
+        <p className="mt-2 text-xs text-ink-500 dark:text-ink-400">
+          Its domain must be verified in the Resend account the key belongs to.
+        </p>
+        {editForm('from')}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          className={`btn-secondary ${SMALL_BTN}`}
+          disabled={busy || !config.keyConfigured}
+          onClick={() => void run('test', async () => {
+            const r = await Api.sendSystemTestEmail();
+            return `Test email sent to ${r.sentTo}.`;
+          })}
+        >
+          {running === 'test' ? 'Sending…' : 'Send test email to me'}
+        </button>
+        <span role="status" aria-live="polite" className="break-all text-xs">
+          {notice && <span className="text-ok-ink">{notice}</span>}
+        </span>
+      </div>
+
+      {error && !editing && (
+        <div role="alert" className="rounded notice-bad px-3 py-2 text-sm">
+          {error}
         </div>
       )}
     </div>

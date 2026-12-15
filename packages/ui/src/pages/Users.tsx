@@ -87,7 +87,7 @@ function AddUserForm(props: { onCreated: () => Promise<void>; roleOptions: Array
   const [roles, setRoles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState(false);
+  const [created, setCreated] = useState<'invited' | 'no-invite' | null>(null);
 
   const toggleRole = (role: string): void => {
     setRoles((prev) =>
@@ -98,10 +98,10 @@ function AddUserForm(props: { onCreated: () => Promise<void>; roleOptions: Array
   const submit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
     setError(null);
-    setOk(false);
+    setCreated(null);
     setBusy(true);
     try {
-      await Api.createUser({
+      const r = await Api.createUser({
         email: email.trim(),
         displayName: displayName.trim() || undefined,
         roles,
@@ -109,7 +109,7 @@ function AddUserForm(props: { onCreated: () => Promise<void>; roleOptions: Array
       setEmail('');
       setDisplayName('');
       setRoles([]);
-      setOk(true);
+      setCreated(r.inviteSent ? 'invited' : 'no-invite');
       await props.onCreated();
     } catch (e2) {
       setError(errLabel(e2));
@@ -167,11 +167,20 @@ function AddUserForm(props: { onCreated: () => Promise<void>; roleOptions: Array
           </div>
         </div>
         {error && <div className="mt-3 text-sm text-bad-ink">{error}</div>}
-        {ok && (
-          <div className="mt-3 text-sm text-ink-500 dark:text-ink-400">
-            User created — invite email sent.
-          </div>
-        )}
+        <div role="status" aria-live="polite">
+          {created === 'invited' && (
+            <div className="mt-3 text-sm text-ink-500 dark:text-ink-400">
+              User created — invite email sent.
+            </div>
+          )}
+          {created === 'no-invite' && (
+            <div className="mt-3 text-sm text-bad-ink">
+              User created, but no invite went out: system email has no Resend key, or the send
+              failed. Set the key in Settings → System email, then have them use Forgot password
+              on the sign-in page.
+            </div>
+          )}
+        </div>
         <div className="mt-4">
           <button type="submit" className="btn-primary" disabled={busy}>
             {busy ? 'Creating…' : 'Add user'}

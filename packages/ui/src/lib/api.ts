@@ -22,6 +22,13 @@ export class ApiError extends Error {
   }
 }
 
+export interface SystemEmailSettings {
+  keyConfigured: boolean;
+  keySource: 'db' | 'env' | null;
+  fromAddress: string;
+  fromSource: 'db' | 'env' | 'default';
+}
+
 interface RequestOpts {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -234,7 +241,7 @@ export const Api = {
     email: string;
     displayName?: string;
     roles?: string[];
-  }) => api<{ user: ManagedUser }>('/api/users', { method: 'POST', body }),
+  }) => api<{ user: ManagedUser; inviteSent: boolean }>('/api/users', { method: 'POST', body }),
   setUserRoles: (id: string, roles: string[]) =>
     api<{ ok: true; roles: string[] }>(`/api/users/${id}/roles`, {
       method: 'PATCH',
@@ -451,6 +458,21 @@ export const Api = {
    */
   setComposioApiKey: (apiKey: string) =>
     api<{ ok: true }>('/api/platform/composio', { method: 'PUT', body: { apiKey } }),
+
+  /**
+   * System email (password resets, invites): whether a Resend key is set and
+   * where it and the From address come from. Never returns the key.
+   */
+  getSystemEmailSettings: () =>
+    api<SystemEmailSettings>('/api/platform/system-email'),
+
+  /** Save (string) or clear (null) the Resend key and/or From address. Omitted fields are left alone. */
+  setSystemEmailSettings: (body: { apiKey?: string | null; fromAddress?: string | null }) =>
+    api<{ ok: true }>('/api/platform/system-email', { method: 'PUT', body }),
+
+  /** Sends a test email to the signed-in admin. */
+  sendSystemTestEmail: () =>
+    api<{ ok: true; sentTo: string }>('/api/platform/system-email/test', { method: 'POST' }),
 
   /** Returns the full set of assignable roles (admin + any client-defined custom roles). */
   getRoles: () =>

@@ -11,12 +11,14 @@ import { revokeAllUserSessions } from './sessions.js';
  * - The raw token we email is 32 random bytes hex-encoded.
  * - We store sha256(token) only. Same pattern as session tokens: a DB leak
  *   never exposes a usable reset token.
- * - TTL is 15 minutes. Single-use: completing a reset stamps `used_at` and
+ * - TTL is 15 minutes (invites: 72 hours, since nobody asked for them and
+ *   they may sit in an inbox overnight). Single-use: completing a reset stamps `used_at` and
  *   any subsequent lookup of the same token fails.
  * - On successful reset we revoke ALL of the user's existing sessions.
  */
 
 export const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;
+export const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
 
 export interface IssuedResetToken {
   token: string;
@@ -38,6 +40,7 @@ function hashResetToken(t: string): string {
 export async function issuePasswordResetToken(
   db: Db,
   email: string,
+  ttlMs: number = PASSWORD_RESET_TTL_MS,
 ): Promise<IssuedResetToken | null> {
   const rows = await db
     .select({ id: users.id })
@@ -48,7 +51,7 @@ export async function issuePasswordResetToken(
   if (!user) return null;
 
   const token = randomBytes(32).toString('hex');
-  const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
+  const expiresAt = new Date(Date.now() + ttlMs);
   await db.insert(passwordResetTokens).values({
     id: hashResetToken(token),
     userId: user.id,

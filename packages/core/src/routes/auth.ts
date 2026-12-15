@@ -213,7 +213,7 @@ export function registerAuthRoutes(app: FastifyInstance): void {
         'issued password reset token',
       );
 
-      // Send the reset email via Resend (no-ops if RESEND_API_KEY is absent).
+      // Send the reset email via Resend (no-ops when no Resend key is configured).
       // Derive the origin from the request: trust X-Forwarded-Proto (set by Fly.io's
       // proxy) for the scheme, and Host for the hostname. PUBLIC_URL overrides both
       // when set (useful for local dev tunnels or custom domains).
@@ -224,7 +224,7 @@ export function registerAuthRoutes(app: FastifyInstance): void {
         return `${proto}://${host}`;
       })();
       const resetUrl = `${origin}/reset?token=${issued.token}`;
-      await sendPasswordResetEmail(parsed.data.email, resetUrl).catch((err: unknown) => {
+      await sendPasswordResetEmail(req.deps, parsed.data.email, resetUrl).catch((err: unknown) => {
         // Log but don't fail the request — user still gets { ok: true }.
         req.log.error({ err }, 'failed to send password reset email');
       });
