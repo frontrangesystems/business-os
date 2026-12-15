@@ -73,6 +73,10 @@ d('system email', () => {
       });
     });
 
+    it('defaults From to noreply@updates.frontrangesystems.com', () => {
+      expect(DEFAULT_FROM_ADDRESS).toBe('noreply@updates.frontrangesystems.com');
+    });
+
     it('falls back to env', async () => {
       vi.stubEnv('RESEND_API_KEY', 'env-key');
       vi.stubEnv('FROM_EMAIL', 'env@example.com');
