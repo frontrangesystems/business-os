@@ -11,6 +11,13 @@ export type { FriendlySchedule } from '@frontrangesystems/business-os-agent-sdk'
 
 // Re-exported so anonymous routes (password reset, etc.) can call the raw api
 // helper without importing from the typed Api object.
+export interface SystemEmailSettings {
+  keyConfigured: boolean;
+  keySource: 'db' | 'env' | null;
+  fromAddress: string;
+  fromSource: 'db' | 'env' | 'default';
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -451,6 +458,21 @@ export const Api = {
    */
   setComposioApiKey: (apiKey: string) =>
     api<{ ok: true }>('/api/platform/composio', { method: 'PUT', body: { apiKey } }),
+
+  /**
+   * System email (password resets, invites): whether a Resend key is set and
+   * where it and the From address come from. Never returns the key.
+   */
+  getSystemEmailSettings: () =>
+    api<SystemEmailSettings>('/api/platform/system-email'),
+
+  /** Save (string) or clear (null) the Resend key and/or From address. Omitted fields are left alone. */
+  setSystemEmailSettings: (body: { apiKey?: string | null; fromAddress?: string | null }) =>
+    api<{ ok: true }>('/api/platform/system-email', { method: 'PUT', body }),
+
+  /** Sends a test email to the signed-in admin. */
+  sendSystemTestEmail: () =>
+    api<{ ok: true; sentTo: string }>('/api/platform/system-email/test', { method: 'POST' }),
 
   /** Returns the full set of assignable roles (admin + any client-defined custom roles). */
   getRoles: () =>

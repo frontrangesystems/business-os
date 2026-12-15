@@ -11,7 +11,7 @@ import {
 import { requireUser, requireRole } from './_require-user.js';
 import { hashPassword } from '../auth/passwords.js';
 import { issuePasswordResetToken } from '../auth/password-reset.js';
-import { sendPasswordResetEmail } from '../system-email.js';
+import { sendInviteEmail } from '../system-email.js';
 
 /**
  * Admin-driven user management.
@@ -178,14 +178,15 @@ export function registerUserRoutes(
 
     await req.audit('admin.user.created', { userId: created.id, email: normalizedEmail, roles });
 
-    // Issue a password-reset token and email it so the new user can set their password.
+    // Issue a password-reset token and email it as an invite so the new user can set their password.
     const issued = await issuePasswordResetToken(req.deps.db, normalizedEmail);
     if (issued) {
       const proto = (req.headers['x-forwarded-proto'] as string | undefined) ?? req.protocol ?? 'https';
       const host = req.headers['host'] ?? 'localhost';
       const origin = process.env['PUBLIC_URL'] ?? `${proto}://${host}`;
       const resetUrl = `${origin}/reset?token=${issued.token}`;
-      await sendPasswordResetEmail(normalizedEmail, resetUrl).catch((err: unknown) => {
+      const appName = req.deps.issuer ?? 'Business OS';
+      await sendInviteEmail(req.deps, normalizedEmail, resetUrl, appName).catch((err: unknown) => {
         req.log.error({ err }, 'failed to send invite email to new user');
       });
     }
