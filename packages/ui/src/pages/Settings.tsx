@@ -50,7 +50,7 @@ export function Settings(): JSX.Element {
 
         {isAdmin && (
           <section className="card p-6">
-            <h2 className="section-heading mb-1">Platform Integrations</h2>
+            <h2 className="section-heading mb-1">Platform integrations</h2>
             <p className="mb-4 text-sm text-ink-600 dark:text-ink-400">
               API keys for platform-level integrations. These keys are encrypted at rest and
               used by the framework when operators connect external accounts (e.g. Gmail via
