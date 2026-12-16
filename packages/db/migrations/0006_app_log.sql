@@ -26,3 +26,5 @@ CREATE TABLE app_log (
 
 -- The Logs page reads "newest first in a time window"; pruning deletes by age.
 CREATE INDEX app_log_at_idx ON app_log (at DESC);
+-- The user filter on the Logs page: one person's failures, newest first.
+CREATE INDEX app_log_user_at_idx ON app_log (user_id, at DESC);

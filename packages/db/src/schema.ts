@@ -255,6 +255,7 @@ export const appLog = pgTable(
   },
   (t) => ({
     atIdx: index('app_log_at_idx').on(t.at.desc()),
+    userAtIdx: index('app_log_user_at_idx').on(t.userId, t.at.desc()),
   }),
 );
 
