@@ -170,6 +170,19 @@ export function markReported(err: unknown): void {
 }
 
 let installed = false;
+let leaving = false;
+
+/**
+ * True while the page is hidden or unloading. Requests the browser drops on
+ * navigation fail with "Failed to fetch"; those are noise, not failures.
+ */
+export function pageIsLeaving(): boolean {
+  try {
+    return leaving || document.visibilityState === 'hidden';
+  } catch {
+    return leaving;
+  }
+}
 
 /**
  * Wires the global listeners once: uncaught errors and unhandled promise
@@ -204,6 +217,20 @@ export function installClientErrorReporting(): void {
         message: reason instanceof Error ? reason.message : String(reason),
         detail: { kind: 'unhandledrejection', stack: reason instanceof Error ? reason.stack : undefined },
       });
+    });
+    window.addEventListener('pagehide', () => {
+      leaving = true;
+    });
+    window.addEventListener('beforeunload', () => {
+      leaving = true;
+      // If the unload is cancelled (an "unsaved changes" prompt), the page lives on.
+      window.setTimeout(() => {
+        leaving = false;
+      }, 3000);
+    });
+    // Back from the bfcache, or a cancelled unload: the page is live again.
+    window.addEventListener('pageshow', () => {
+      leaving = false;
     });
     window.addEventListener('online', () => void flushClientErrors());
     if (document.readyState === 'complete') void flushClientErrors();

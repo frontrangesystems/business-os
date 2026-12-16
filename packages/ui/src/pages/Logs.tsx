@@ -9,7 +9,6 @@ import {
   type LogSource,
   type ManagedUser,
 } from '../lib/api';
-import { apiErrorMessage } from '../lib/api-errors';
 import { PageHeader } from '../components/PageHeader';
 
 const SOURCE_LABEL: Record<LogSource, string> = {
@@ -58,8 +57,8 @@ export function Logs(): JSX.Element {
         userId: userId || undefined,
       });
       setEntries(r.entries);
-    } catch (e: unknown) {
-      setError(apiErrorMessage(e, 'Could not load the logs.'));
+    } catch {
+      setError('Could not load the logs. Check your connection and press Refresh.');
     } finally {
       setLoading(false);
     }
@@ -68,6 +67,14 @@ export function Logs(): JSX.Element {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const filtered = since !== '24h' || source !== 'all' || level !== '' || userId !== '';
+  const clearFilters = (): void => {
+    setSince('24h');
+    setSource('all');
+    setLevel('');
+    setUserId('');
+  };
 
   const toggle = (id: string): void => {
     setOpen((prev) => {
@@ -90,11 +97,11 @@ export function Logs(): JSX.Element {
             <label className="label" htmlFor="logs-since">Since</label>
             <select
               id="logs-since"
-              className="input"
+              className="input min-h-11 md:min-h-0"
               value={since}
               onChange={(e) => setSince(e.target.value as LogSince)}
             >
-              <option value="24h">Last 24h</option>
+              <option value="24h">Last 24 hours</option>
               <option value="7d">Last 7 days</option>
               <option value="30d">Last 30 days</option>
             </select>
@@ -103,7 +110,7 @@ export function Logs(): JSX.Element {
             <label className="label" htmlFor="logs-source">Source</label>
             <select
               id="logs-source"
-              className="input"
+              className="input min-h-11 md:min-h-0"
               value={source}
               onChange={(e) => setSource(e.target.value as LogSource | 'all')}
             >
@@ -117,7 +124,7 @@ export function Logs(): JSX.Element {
             <label className="label" htmlFor="logs-level">Level</label>
             <select
               id="logs-level"
-              className="input"
+              className="input min-h-11 md:min-h-0"
               value={level}
               onChange={(e) => setLevel(e.target.value as LogLevel | '')}
             >
@@ -130,7 +137,7 @@ export function Logs(): JSX.Element {
             <label className="label" htmlFor="logs-user">User</label>
             <select
               id="logs-user"
-              className="input sm:w-56"
+              className="input min-h-11 sm:w-56 md:min-h-0"
               value={userId}
               onChange={(e) => setUserId(e.target.value)}
             >
@@ -167,10 +174,18 @@ export function Logs(): JSX.Element {
           )
         ) : entries.length === 0 ? (
           <div className="card p-10 text-center text-sm text-ink-500 dark:text-ink-400">
-            Nothing broke in this window. Try a longer time range or clear the filters.
+            <p>Nothing broke in this window.{filtered && ' Try a longer time range or clear the filters.'}</p>
+            {filtered && (
+              <button type="button" className="btn-secondary mt-4 min-h-11 md:min-h-0" onClick={clearFilters}>
+                Clear filters
+              </button>
+            )}
           </div>
         ) : (
-          <>
+          <div
+            aria-busy={loading}
+            className={`space-y-3 transition-opacity motion-reduce:transition-none ${loading ? 'opacity-60' : ''}`}
+          >
             {/* Desktop: one table row per entry; the detail opens beneath it. */}
             <div className="card hidden overflow-hidden md:block">
               <table className="w-full table-fixed text-sm">
@@ -178,7 +193,7 @@ export function Logs(): JSX.Element {
                   <tr>
                     <th className="w-44 px-4 py-2.5 text-left font-medium">Time</th>
                     <th className="w-24 px-4 py-2.5 text-left font-medium">Source</th>
-                    <th className="w-20 px-4 py-2.5 text-left font-medium">Level</th>
+                    <th className="w-24 px-4 py-2.5 text-left font-medium">Level</th>
                     <th className="w-44 px-4 py-2.5 text-left font-medium">User</th>
                     <th className="w-48 px-4 py-2.5 text-left font-medium">Route / page</th>
                     <th className="w-16 px-4 py-2.5 text-left font-medium">Status</th>
@@ -256,25 +271,25 @@ export function Logs(): JSX.Element {
                       aria-controls={`log-card-${e.id}`}
                       onClick={() => toggle(e.id)}
                     >
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="flex flex-wrap items-center gap-1.5">
                         <LevelPill level={e.level} />
                         <span className="pill-muted">{SOURCE_LABEL[e.source]}</span>
                         {e.status !== null && (
                           <span className="font-mono text-xs tabular-nums text-ink-500 dark:text-ink-400">{e.status}</span>
                         )}
                         <span className="ml-auto font-mono text-xs text-ink-500 dark:text-ink-400">{formatTime(e.at)}</span>
-                      </div>
-                      <div className="mt-2 flex items-start gap-1.5 text-sm text-ink-900 dark:text-ink-100">
+                      </span>
+                      <span className="mt-2 flex items-start gap-1.5 text-sm text-ink-900 dark:text-ink-100">
                         <Chevron open={isOpen} />
                         <span className={isOpen ? 'min-w-0 break-words' : 'line-clamp-2 min-w-0 break-words'}>{e.message}</span>
-                      </div>
-                      <div className="mt-1.5 truncate font-mono text-xs text-ink-500 dark:text-ink-400">
+                      </span>
+                      <span className="mt-1.5 block truncate font-mono text-xs text-ink-500 dark:text-ink-400">
                         {e.method && `${e.method} `}
                         {e.url ?? '—'}
-                      </div>
-                      <div className="mt-0.5 truncate text-xs text-ink-500 dark:text-ink-400">
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-ink-500 dark:text-ink-400">
                         <UserCell entry={e} />
-                      </div>
+                      </span>
                     </button>
                     {isOpen && (
                       <div id={`log-card-${e.id}`} className="border-t border-ink-100 bg-ink-50 p-4 dark:border-ink-800 dark:bg-ink-800/40">
@@ -291,7 +306,7 @@ export function Logs(): JSX.Element {
                 Showing the newest 500. Narrow the filters to see older entries.
               </p>
             )}
-          </>
+          </div>
         )}
       </div>
     </div>
@@ -318,38 +333,40 @@ function Chevron({ open }: { open: boolean }): JSX.Element {
 }
 
 function LevelPill({ level }: { level: LogLevel }): JSX.Element {
-  return level === 'error' ? <span className="pill-bad">error</span> : <span className="pill-warn">warning</span>;
+  return level === 'error' ? <span className="pill-bad">Error</span> : <span className="pill-warn">Warning</span>;
 }
 
 function UserCell({ entry }: { entry: LogEntry }): JSX.Element {
   if (entry.userEmail) return <span className="font-mono">{entry.userEmail}</span>;
   if (entry.userId) return <span className="font-mono">{entry.userId.slice(0, 8)}</span>;
-  return <span className="text-ink-400 dark:text-ink-500">{entry.source === 'agent' ? 'scheduled' : 'signed out'}</span>;
+  return <span className="text-ink-500 dark:text-ink-400">{entry.source === 'agent' ? 'scheduled' : 'signed out'}</span>;
 }
 
 /** Everything known about one entry; the stack wraps instead of scrolling sideways. */
 function LogDetail({ entry }: { entry: LogEntry }): JSX.Element {
   const { stack, ...rest } = entry.detail ?? {};
   const runId = entry.source === 'agent' && typeof rest.runId === 'string' ? rest.runId : null;
-  const fields: Array<[string, unknown]> = [
-    ['When', new Date(entry.at).toLocaleString()],
-    ['Request id', entry.source === 'agent' ? null : entry.requestId],
-    ['Request', entry.method || entry.url ? `${entry.method ?? ''} ${entry.url ?? ''}`.trim() : null],
-    ['Status', entry.status],
-    ['User', entry.userEmail ?? entry.userId],
-    ...Object.entries(rest).map(([k, v]): [string, unknown] => [humanize(k), v]),
+  // [React key, label, value]. Detail keys are prefixed so one named like a
+  // built-in label ("status", "user") can't collide with it.
+  const fields: Array<[string, string, unknown]> = [
+    ['when', 'When', new Date(entry.at).toLocaleString()],
+    ['requestId', 'Request id', entry.source === 'agent' ? null : entry.requestId],
+    ['request', 'Request', entry.method || entry.url ? `${entry.method ?? ''} ${entry.url ?? ''}`.trim() : null],
+    ['status', 'Status', entry.status],
+    ['user', 'User', entry.userEmail ?? entry.userId],
+    ...Object.entries(rest).map(([k, v]): [string, string, unknown] => [`detail:${k}`, humanize(k), v]),
   ];
   return (
     <div className="space-y-3 text-sm">
       <p className="break-words text-ink-900 dark:text-ink-100">{entry.message}</p>
       <dl className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-[minmax(110px,160px)_1fr]">
         {fields
-          .filter(([, v]) => v !== null && v !== undefined && v !== '')
-          .map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-xs text-ink-500 dark:text-ink-400">{k}</dt>
-              <dd className="mb-1.5 min-w-0 break-words font-mono text-xs text-ink-700 sm:mb-0 dark:text-ink-300">
-                {String(v)}
+          .filter(([, , v]) => v !== null && v !== undefined && v !== '')
+          .map(([key, label, v]) => (
+            <div key={key} className="contents">
+              <dt className="text-xs text-ink-500 dark:text-ink-400">{label}</dt>
+              <dd className="mb-1.5 min-w-0 whitespace-pre-wrap break-words font-mono text-xs text-ink-700 sm:mb-0 dark:text-ink-300">
+                {typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v)}
               </dd>
             </div>
           ))}
@@ -365,7 +382,7 @@ function LogDetail({ entry }: { entry: LogEntry }): JSX.Element {
       {typeof stack === 'string' && stack && (
         <div>
           <div className="label">Stack</div>
-          <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-ink-200 bg-white p-3 font-mono text-xs leading-relaxed text-ink-700 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-300">
+          <pre className="card max-h-80 overflow-y-auto whitespace-pre-wrap break-words p-3 font-mono text-xs leading-relaxed text-ink-700 shadow-none dark:text-ink-300">
             {stack}
           </pre>
         </div>

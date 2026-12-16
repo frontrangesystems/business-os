@@ -6,7 +6,7 @@
  */
 
 import type { FriendlySchedule } from '@frontrangesystems/business-os-agent-sdk';
-import { reportClientError, markReported, CLIENT_LOG_PATH } from './client-log';
+import { reportClientError, markReported, pageIsLeaving, CLIENT_LOG_PATH } from './client-log';
 
 export type { FriendlySchedule } from '@frontrangesystems/business-os-agent-sdk';
 
@@ -50,11 +50,14 @@ export async function api<T = unknown>(path: string, opts: RequestOpts = {}): Pr
       signal,
     });
   } catch (err) {
-    // A network failure never reached the server, so only the browser can log it.
-    // A cancelled request is not a failure.
+    // A network failure never reached the server, so only the browser can log it,
+    // as a warning: it is often the user's connection, not the app. A cancelled
+    // request, or one the browser dropped because the page is going away
+    // ("Failed to fetch" on navigation), is not a failure.
     const aborted = err instanceof Error && err.name === 'AbortError';
-    if (reportable && !aborted) {
+    if (reportable && !aborted && !pageIsLeaving()) {
       reportClientError({
+        level: 'warn',
         message: `Network error: ${method} ${path.split('?')[0]}${err instanceof Error ? ` (${err.message})` : ''}`,
         detail: { kind: 'network', method, url: path },
       });
@@ -79,7 +82,10 @@ export async function api<T = unknown>(path: string, opts: RequestOpts = {}): Pr
         ? String((parsedBody as { error: unknown }).error)
         : null) ?? `HTTP ${res.status}`;
     const error = new ApiError(res.status, message, parsedBody);
-    if (reportable && res.status >= 500) {
+    // A 5xx carrying our x-request-id came from the app, which already wrote a
+    // server row. Only a 5xx without one (Fly's proxy answering 502/503 because
+    // the app never did) is reported from here.
+    if (reportable && res.status >= 500 && !res.headers.get('x-request-id')) {
       reportClientError({
         message: `${method} ${path.split('?')[0]} responded ${res.status}: ${message}`,
         detail: { kind: 'api', method, url: path, status: res.status },

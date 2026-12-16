@@ -24,12 +24,12 @@ import { installClientErrorReporting } from './lib/client-log';
 import { Logs } from './pages/Logs';
 import type { ModuleUiPage } from '@frontrangesystems/business-os-module-sdk';
 
+export { reportClientError, type ClientErrorReport } from './lib/client-log';
+
 /**
  * Per-module UI bundle. A client shell that wants module pages to render
  * passes one entry per registered module here.
  */
-export { reportClientError, type ClientErrorReport } from './lib/client-log';
-
 export interface ModuleUiBundle {
   /** Module slug — matches the one in business-os.config's registerModule call. */
   slug: string;
