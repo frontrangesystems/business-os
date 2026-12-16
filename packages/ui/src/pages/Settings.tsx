@@ -17,7 +17,7 @@ export function Settings(): JSX.Element {
         title={isAdmin ? 'Account & system' : 'Account'}
         description={
           isAdmin
-            ? 'Your account, plus the install-wide integrations and system email only admins change.'
+            ? 'Your account, plus the install-wide integrations, system email and feedback emails only admins change.'
             : 'Your account settings for the operator console.'
         }
       />
@@ -68,6 +68,18 @@ export function Settings(): JSX.Element {
               email; no restart or redeploy.
             </p>
             <SystemEmailSection />
+          </section>
+        )}
+
+        {isAdmin && (
+          <section className="card p-6">
+            <h2 className="section-heading mb-1">Feedback emails</h2>
+            <p className="mb-4 text-sm text-ink-600 dark:text-ink-400">
+              When someone uses Send feedback, an email about it goes to this address through system
+              email (so it needs the Resend key above). Leave it empty to only see feedback on the
+              Feedback page.
+            </p>
+            <FeedbackNotifySection />
           </section>
         )}
       </div>
@@ -719,6 +731,146 @@ function SystemEmailSection(): JSX.Element {
           {error}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Where new feedback is emailed. No default: empty means no email. */
+function FeedbackNotifySection(): JSX.Element {
+  const [saved, setSaved] = useState<string | null | undefined>(undefined);
+  const [loadError, setLoadError] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [running, setRunning] = useState<'save' | 'clear' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const busy = running !== null;
+
+  const load = async (): Promise<void> => {
+    try {
+      setSaved((await Api.getFeedbackSettings()).notifyEmail);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const run = async (which: 'save' | 'clear', notifyEmail: string | null, done: string): Promise<void> => {
+    setError(null);
+    setNotice(null);
+    setRunning(which);
+    try {
+      await Api.setFeedbackSettings({ notifyEmail });
+      setNotice(done);
+      setEditing(false);
+      setDraft('');
+      await load();
+    } catch (e: unknown) {
+      setError(errorText(e, 'Something went wrong'));
+    } finally {
+      setRunning(null);
+    }
+  };
+
+  if (loadError) {
+    return (
+      <div className="flex items-center gap-3">
+        <span className="text-xs text-bad-ink">Could not load the feedback email setting.</span>
+        <button className={`btn-secondary ${SMALL_BTN}`} onClick={() => void load()}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+  if (saved === undefined) {
+    return <span className="text-xs text-ink-500 dark:text-ink-400">Loading…</span>;
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="mb-1 text-sm font-medium text-ink-900 dark:text-ink-100">Send to</div>
+      <div className="flex flex-wrap items-center gap-2">
+        {saved ? (
+          <span className="break-all font-mono text-sm text-ink-800 dark:text-ink-200">{saved}</span>
+        ) : (
+          <span className="pill-muted">not set</span>
+        )}
+        {!editing && (
+          <button
+            className={`btn-secondary ${SMALL_BTN}`}
+            disabled={busy}
+            onClick={() => {
+              setDraft(saved ?? '');
+              setEditing(true);
+              setError(null);
+              setNotice(null);
+            }}
+          >
+            {saved ? 'Change' : 'Set address'}
+          </button>
+        )}
+        {saved && !editing && (
+          <button
+            className={`btn-secondary ${SMALL_BTN}`}
+            disabled={busy}
+            onClick={() => void run('clear', null, 'Feedback emails turned off.')}
+          >
+            {running === 'clear' ? 'Turning off…' : 'Turn off'}
+          </button>
+        )}
+      </div>
+      {editing && (
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (draft.trim() && !busy) void run('save', draft.trim(), 'Saved.');
+          }}
+        >
+          <div>
+            <label className="label" htmlFor="feedback-notify-email">Email address</label>
+            <input
+              id="feedback-notify-email"
+              type="email"
+              className="input-mono w-full max-w-sm"
+              placeholder="you@example.com"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              autoComplete="email"
+              spellCheck={false}
+              autoFocus
+            />
+          </div>
+          <div className="flex items-center gap-3">
+            <button type="submit" className="btn-primary" disabled={!draft.trim() || busy}>
+              {running === 'save' ? 'Saving…' : 'Save'}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                setEditing(false);
+                setDraft('');
+                setError(null);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {error && (
+        <div role="alert" className="rounded notice-bad px-3 py-2 text-sm">
+          {error}
+        </div>
+      )}
+      <span role="status" aria-live="polite" className="block text-xs">
+        {notice && <span className="text-ok-ink">{notice}</span>}
+      </span>
     </div>
   );
 }

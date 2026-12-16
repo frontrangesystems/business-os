@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { MessageSquare } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { logoToneClass, useBranding } from '../lib/branding';
 import { Api, type WireAudience } from '../lib/api';
 import { NavIcon } from './NavIcon';
+import { FeedbackDialog } from './FeedbackDialog';
 import { canSee, isFocused, useNavPolicy } from '../lib/nav-policy';
 
 interface ModuleNav {
@@ -80,6 +82,7 @@ export function Shell(): JSX.Element {
   const closeButton = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   const [version, setVersion] = useState<string | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -267,11 +270,27 @@ export function Shell(): JSX.Element {
           {!focused && <SidebarLabel>Operator</SidebarLabel>}
           {isAdmin && <NavItem to="/status" icon="activity">Status</NavItem>}
           {isAdmin && <NavItem to="/logs" icon="file-text">Logs</NavItem>}
+          {isAdmin && <NavItem to="/feedback" icon="inbox">Feedback</NavItem>}
           {!focused && <NavItem to="/audit" icon="scroll-text">Audit log</NavItem>}
           {isAdmin && <NavItem to="/modules-admin" icon="boxes">Modules</NavItem>}
           {isAdmin && <NavItem to="/users" icon="user-cog">Users</NavItem>}
           <NavItem to="/settings" icon="user-circle">{isAdmin ? 'Account & system' : 'Account'}</NavItem>
         </nav>
+        {/* Feedback is for everyone signed in, focused users included. */}
+        <div className="border-t border-ink-200 p-3 text-sm dark:border-ink-800">
+          <button
+            type="button"
+            onClick={() => {
+              // On a phone the drawer closes first so the dialog isn't stacked on it.
+              if (narrow) setDrawerOpen(false);
+              setFeedbackOpen(true);
+            }}
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-ink-600 transition-colors hover:bg-ink-50 hover:text-ink-900 md:min-h-0 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-ink-100"
+          >
+            <NavIcon name="message-square" />
+            <span className="min-w-0 truncate">Send feedback</span>
+          </button>
+        </div>
         <div className="border-t border-ink-200 px-5 py-4 text-xs text-ink-500 dark:border-ink-800 dark:text-ink-400">
           <div className="truncate font-mono">{user?.email ?? '—'}</div>
           <div className="mt-2 flex items-center justify-between gap-2">
@@ -324,11 +343,22 @@ export function Shell(): JSX.Element {
               {branding?.businessName ?? 'Business OS'}
             </span>
           )}
+          {narrow && (
+            <button
+              type="button"
+              onClick={() => setFeedbackOpen(true)}
+              aria-label="Send feedback"
+              className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-ink-100"
+            >
+              <MessageSquare className="size-5" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          )}
         </header>
         <div className="flex-1 overflow-y-auto">
           <Outlet />
         </div>
       </main>
+      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} version={version} />
     </div>
   );
 }

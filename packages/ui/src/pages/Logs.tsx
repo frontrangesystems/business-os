@@ -34,7 +34,11 @@ export function Logs(): JSX.Element {
     return s === 'server' || s === 'browser' || s === 'agent' ? s : 'all';
   });
   const [level, setLevel] = useState<LogLevel | ''>('');
-  const [userId, setUserId] = useState('');
+  // ?userId= (linked from the Feedback page) preselects the user filter.
+  const [userId, setUserId] = useState(() => {
+    const u = params.get('userId') ?? '';
+    return /^[0-9a-f-]{36}$/i.test(u) ? u : '';
+  });
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
 

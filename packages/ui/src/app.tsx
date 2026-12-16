@@ -22,6 +22,7 @@ import { ToastProvider } from './lib/toast';
 import { BrandingProvider, type Branding } from './lib/branding';
 import { installClientErrorReporting } from './lib/client-log';
 import { Logs } from './pages/Logs';
+import { Feedback } from './pages/Feedback';
 import { canSee, isFocused, NavPolicyProvider, useNavPolicy } from './lib/nav-policy';
 import { useAuth } from './lib/auth';
 import type { ReactNode } from 'react';
@@ -159,6 +160,17 @@ export function createOperatorApp(options: CreateOperatorAppOptions = {}): {
                       element={
                         <RequireAdmin>
                           <Logs />
+                        </RequireAdmin>
+                      }
+                    />
+                    {/* Feedback triage — admin only, mirrors the server's
+                        requireRole('admin') on /api/feedback. Sending feedback
+                        is the Shell's dialog, open to everyone. */}
+                    <Route
+                      path="feedback"
+                      element={
+                        <RequireAdmin>
+                          <Feedback />
                         </RequireAdmin>
                       }
                     />

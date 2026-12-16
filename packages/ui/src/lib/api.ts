@@ -213,6 +213,28 @@ export interface LogEntry {
   detail: Record<string, unknown> | null;
 }
 
+export type FeedbackKind = 'problem' | 'idea';
+export type FeedbackStatus = 'new' | 'planned' | 'doing' | 'done' | 'wont';
+
+/** One item on the Feedback page (GET /api/feedback). */
+export interface FeedbackItem {
+  id: number;
+  createdAt: string;
+  userId: string | null;
+  /** Name or email at the time it was sent. */
+  userLabel: string;
+  /** Current email, or null once the user is deleted. */
+  userEmail: string | null;
+  /** Path only. */
+  page: string | null;
+  kind: FeedbackKind;
+  message: string;
+  status: FeedbackStatus;
+  adminNote: string | null;
+  detail: { version?: string; userAgent?: string } | null;
+  updatedAt: string;
+}
+
 export interface ConnectorCapability {
   capability: string;
   providers: Array<{
@@ -427,6 +449,30 @@ export const Api = {
     const s = q.toString();
     return api<{ entries: LogEntry[] }>(`/api/logs${s ? '?' + s : ''}`);
   },
+
+  /** Any signed-in user: send a problem or an idea from the Feedback dialog. */
+  sendFeedback: (body: { kind: FeedbackKind; message: string; page?: string; version?: string }) =>
+    api<{ id: number }>('/api/feedback', { method: 'POST', body }),
+
+  /** Feedback page, admin only: newest first, max 500. */
+  listFeedback: (opts: { status?: FeedbackStatus; kind?: FeedbackKind } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.status) q.set('status', opts.status);
+    if (opts.kind) q.set('kind', opts.kind);
+    const s = q.toString();
+    return api<{ items: FeedbackItem[] }>(`/api/feedback${s ? '?' + s : ''}`);
+  },
+
+  /** Admin: change an item's status and/or note (null or '' clears the note). */
+  updateFeedback: (id: number, body: { status?: FeedbackStatus; adminNote?: string | null }) =>
+    api<{ item: FeedbackItem }>(`/api/feedback/${id}`, { method: 'PATCH', body }),
+
+  /** Admin: where new feedback is emailed. Null means nowhere. */
+  getFeedbackSettings: () => api<{ notifyEmail: string | null }>('/api/platform/feedback'),
+
+  /** Admin: save (string) or clear (null) the feedback notify address. */
+  setFeedbackSettings: (body: { notifyEmail: string | null }) =>
+    api<{ ok: true }>('/api/platform/feedback', { method: 'PUT', body }),
 
   listConnectors: () => api<{ capabilities: ConnectorCapability[] }>('/api/connectors'),
   listProviders: () =>
