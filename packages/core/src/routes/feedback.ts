@@ -1,15 +1,11 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, desc, eq, type SQL } from 'drizzle-orm';
-import {
-  feedback,
-  users,
-  FEEDBACK_KINDS,
-  FEEDBACK_MESSAGE_MAX,
-  FEEDBACK_STATUSES,
-} from '@frontrangesystems/business-os-db';
+import { feedback, users } from '@frontrangesystems/business-os-db';
+import { feedbackContract } from '@frontrangesystems/business-os-api-contract';
 import { requireUser, requireRole } from './_require-user.js';
-import { TokenBucket, capText, stripQuery } from '../app-log.js';
+import { publicOrigin } from '../public-origin.js';
+import { TokenBucket, capText } from '../app-log.js';
 import { getFeedbackNotifyEmail, notifyNewFeedback, saveFeedbackNotifyEmail } from '../feedback.js';
 
 /**
@@ -31,38 +27,15 @@ import { getFeedbackNotifyEmail, notifyNewFeedback, saveFeedbackNotifyEmail } fr
 
 const FEEDBACK_BODY_LIMIT = 32 * 1024;
 const FEEDBACK_MAX = 500;
-const NOTE_MAX = 4000;
 const DETAIL_STRING_MAX = 500;
-
-const FeedbackBody = z.object({
-  kind: z.enum(FEEDBACK_KINDS),
-  message: z.string().trim().min(1).max(FEEDBACK_MESSAGE_MAX),
-  page: z.string().max(2000).optional(),
-  version: z.string().max(100).optional(),
-});
+const { FEEDBACK_KINDS, FEEDBACK_STATUSES, SendFeedbackRequest, UpdateFeedbackRequest } = feedbackContract;
 
 const FeedbackQuery = z.object({
   status: z.enum(FEEDBACK_STATUSES).optional(),
   kind: z.enum(FEEDBACK_KINDS).optional(),
 });
 
-const FeedbackPatch = z
-  .object({
-    status: z.enum(FEEDBACK_STATUSES).optional(),
-    adminNote: z.string().trim().max(NOTE_MAX).nullable().optional(),
-  })
-  .refine((b) => b.status !== undefined || b.adminNote !== undefined, { message: 'Nothing to change' });
-
 const IdParam = z.object({ id: z.coerce.number().int().positive() });
-
-/** This install's origin for links in emails. PUBLIC_URL wins; else the request's own. */
-function origin(req: FastifyRequest): string {
-  const publicUrl = process.env['PUBLIC_URL'];
-  if (publicUrl) return publicUrl.replace(/\/+$/, '');
-  const proto = (req.headers['x-forwarded-proto'] as string | undefined) ?? req.protocol ?? 'https';
-  const host = req.headers['host'] ?? 'localhost';
-  return `${proto}://${host}`;
-}
 
 const itemColumns = {
   id: feedback.id,
@@ -88,7 +61,7 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
     '/api/feedback',
     { preHandler: [requireUser], bodyLimit: FEEDBACK_BODY_LIMIT },
     async (req, reply) => {
-      const body = FeedbackBody.safeParse(req.body);
+      const body = SendFeedbackRequest.safeParse(req.body);
       if (!body.success) {
         reply.code(400).send({ error: 'invalid_input', issues: body.error.issues });
         return;
@@ -106,7 +79,8 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
         .where(eq(users.id, user.id))
         .limit(1);
       const userLabel = me?.displayName?.trim() || me?.email || user.email;
-      const page = body.data.page ? capText(stripQuery(body.data.page), 500) : null;
+      // Already a path with no query string (the contract rejects anything else).
+      const page = body.data.page || null;
       const detail: Record<string, string> = {};
       if (body.data.version) detail.version = body.data.version;
       const ua = req.headers['user-agent'];
@@ -133,7 +107,7 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
           kind: body.data.kind,
           page,
           message: body.data.message,
-          feedbackUrl: `${origin(req)}/feedback`,
+          feedbackUrl: `${publicOrigin(req)}/feedback`,
         },
         req.log,
       );
@@ -165,7 +139,7 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
   // ---------- PATCH /api/feedback/:id ----------
   app.patch('/api/feedback/:id', { preHandler: [requireUser, requireRole('admin')] }, async (req, reply) => {
     const params = IdParam.safeParse(req.params);
-    const body = FeedbackPatch.safeParse(req.body);
+    const body = UpdateFeedbackRequest.safeParse(req.body);
     if (!params.success || !body.success) {
       reply.code(400).send({ error: 'invalid_input' });
       return;
@@ -173,20 +147,30 @@ export function registerFeedbackRoutes(app: FastifyInstance): void {
     const { id } = params.data;
     const { status, adminNote } = body.data;
     const db = req.deps.db;
-    const [before] = await db.select({ status: feedback.status }).from(feedback).where(eq(feedback.id, id)).limit(1);
+    // Read the old status and write the new one under a row lock, so two admins
+    // changing it at once each audit the transition they actually made.
+    const before = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ status: feedback.status })
+        .from(feedback)
+        .where(eq(feedback.id, id))
+        .for('update');
+      if (!row) return null;
+      await tx
+        .update(feedback)
+        .set({
+          ...(status !== undefined ? { status } : {}),
+          ...(adminNote !== undefined ? { adminNote: adminNote || null } : {}),
+          updatedAt: new Date(),
+          updatedBy: req.user!.id,
+        })
+        .where(eq(feedback.id, id));
+      return row;
+    });
     if (!before) {
       reply.code(404).send({ error: 'not_found' });
       return;
     }
-    await db
-      .update(feedback)
-      .set({
-        ...(status !== undefined ? { status } : {}),
-        ...(adminNote !== undefined ? { adminNote: adminNote || null } : {}),
-        updatedAt: new Date(),
-        updatedBy: req.user!.id,
-      })
-      .where(eq(feedback.id, id));
     await req.audit('feedback.update', {
       feedbackId: id,
       ...(status !== undefined ? { from: before.status, to: status } : {}),

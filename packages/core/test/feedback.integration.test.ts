@@ -16,6 +16,7 @@ vi.mock('resend', () => ({
 const { buildApp, SESSION_COOKIE } = await import('../src/app.js');
 const { createSecretsStore } = await import('../src/secrets/index.js');
 const { createUser } = await import('../src/auth/users.js');
+const { feedbackContract } = await import('@frontrangesystems/business-os-api-contract');
 
 const reachable = await pgReachable(TEST_DATABASE_URL);
 const d = reachable ? describe : describe.skip;
@@ -53,6 +54,7 @@ d('feedback (real Postgres)', () => {
   let adminCookie = '';
   let namedCookie = '';
   let spamCookie = '';
+  let evilCookie = '';
 
   const post = (cookie: string, payload: unknown, headers: Record<string, string> = {}) =>
     app.inject({ method: 'POST', url: '/api/feedback', headers: { cookie, ...headers }, payload: payload as object });
@@ -69,10 +71,13 @@ d('feedback (real Postgres)', () => {
     const named = await createUser(env.db, { email: 'chrea@example.com', password: PASSWORD });
     await env.db.update(users).set({ displayName: 'Chrea' }).where(eq(users.id, named.id));
     await createUser(env.db, { email: 'spam@example.com', password: PASSWORD });
+    const evil = await createUser(env.db, { email: 'eve@example.com', password: PASSWORD });
+    await env.db.update(users).set({ displayName: '<img src=x onerror=alert(1)>Eve' }).where(eq(users.id, evil.id));
     adminCookie = await loginCookie(app, 'admin@example.com');
     userCookie = await loginCookie(app, 'bob@example.com');
     namedCookie = await loginCookie(app, 'chrea@example.com');
     spamCookie = await loginCookie(app, 'spam@example.com');
+    evilCookie = await loginCookie(app, 'eve@example.com');
   });
 
   afterAll(async () => {
@@ -103,6 +108,26 @@ d('feedback (real Postgres)', () => {
       expect(r.statusCode).toBe(400);
     }
     expect(await env.db.select().from(feedback)).toHaveLength(0);
+  });
+
+  it('accepts only an in-app path as the page', async () => {
+    for (const page of ['javascript:alert(1)', '//evil.com', 'https://x', '/\\evil.com', '/\t/evil.com', 'dashboard']) {
+      const r = await post(userCookie, { kind: 'problem', message: 'hi', page });
+      expect(r.statusCode, page).toBe(400);
+    }
+    expect(await env.db.select().from(feedback)).toHaveLength(0);
+  });
+
+  it('accepts a message of exactly 4000 characters', async () => {
+    expect(feedbackContract.FEEDBACK_MESSAGE_MAX).toBe(4000);
+    const r = await post(userCookie, { kind: 'idea', message: 'a'.repeat(4000) });
+    expect(r.statusCode).toBe(201);
+    await env.db.delete(feedback);
+  });
+
+  it("the contract's kinds and statuses match the table's", () => {
+    expect([...feedback.kind.enumValues]).toEqual([...feedbackContract.FEEDBACK_KINDS]);
+    expect([...feedback.status.enumValues]).toEqual([...feedbackContract.FEEDBACK_STATUSES]);
   });
 
   it('stores an item: 201 { id }, email as label, path only, version and user agent', async () => {
@@ -215,6 +240,45 @@ d('feedback (real Postgres)', () => {
     ).toBe(404);
   });
 
+  it('PATCH rejects a note over the max', async () => {
+    const [row] = await env.db.select().from(feedback).limit(1);
+    const r = await app.inject({
+      method: 'PATCH', url: `/api/feedback/${row!.id}`, headers: { cookie: adminCookie },
+      payload: { adminNote: 'n'.repeat(feedbackContract.FEEDBACK_NOTE_MAX + 1) },
+    });
+    expect(r.statusCode).toBe(400);
+    const ok = await app.inject({
+      method: 'PATCH', url: `/api/feedback/${row!.id}`, headers: { cookie: adminCookie },
+      payload: { adminNote: 'n'.repeat(feedbackContract.FEEDBACK_NOTE_MAX) },
+    });
+    expect(ok.statusCode).toBe(200);
+  });
+
+  it('concurrent status changes each audit the transition they made', async () => {
+    const [row] = await env.db.insert(feedback).values({ userLabel: 'x', kind: 'idea', message: 'race' }).returning();
+    const targets = ['planned', 'doing', 'done', 'wont'] as const;
+    const results = await Promise.all(
+      targets.map((status) =>
+        app.inject({ method: 'PATCH', url: `/api/feedback/${row!.id}`, headers: { cookie: adminCookie }, payload: { status } }),
+      ),
+    );
+    expect(results.every((r) => r.statusCode === 200)).toBe(true);
+    const audits = (await env.db.select().from(auditLog).where(eq(auditLog.action, 'feedback.update')))
+      .map((a) => a.meta as { feedbackId: number; from: string; to: string })
+      .filter((m) => m.feedbackId === row!.id);
+    expect(audits).toHaveLength(4);
+    // The transitions form one chain from 'new' to the final status: each
+    // 'from' is exactly one earlier 'to' (or 'new'), with no two sharing a 'from'.
+    const froms = audits.map((a) => a.from);
+    expect(new Set(froms).size).toBe(4);
+    expect(froms).toContain('new');
+    const [final] = await env.db.select().from(feedback).where(eq(feedback.id, row!.id));
+    const tos = audits.map((a) => a.to);
+    expect(tos).toContain(final!.status);
+    expect(froms.filter((f) => f !== 'new').every((f) => tos.includes(f as (typeof targets)[number]))).toBe(true);
+    expect(froms).not.toContain(final!.status);
+  });
+
   it('sends no email when no notify address is saved', async () => {
     const r = await post(userCookie, { kind: 'idea', message: 'No one hears this' });
     expect(r.statusCode).toBe(201);
@@ -247,6 +311,18 @@ d('feedback (real Postgres)', () => {
 
     const audits = await env.db.select().from(auditLog).where(like(auditLog.action, 'admin.platform.feedback.notify.%'));
     expect(audits.map((a) => a.action)).toContain('admin.platform.feedback.notify.update');
+  });
+
+  it('escapes the user label and the page in the email', async () => {
+    await app.inject({ method: 'PUT', url: '/api/platform/feedback', headers: { cookie: adminCookie }, payload: { notifyEmail: 'matt@example.com' } });
+    const r = await post(evilCookie, { kind: 'idea', message: 'hello', page: '/a/<script>x</script>' });
+    expect(r.statusCode).toBe(201);
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1));
+    const [, msg] = sendMock.mock.calls[0] as [string, { html: string }];
+    expect(msg.html).not.toContain('<img');
+    expect(msg.html).not.toContain('<script>');
+    expect(msg.html).toContain('&lt;img src=x onerror=alert(1)&gt;Eve');
+    expect(msg.html).toContain('/a/&lt;script&gt;x&lt;/script&gt;');
   });
 
   it('a failed send never fails the POST', async () => {

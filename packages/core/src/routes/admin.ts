@@ -27,6 +27,7 @@ import { APP_VERSION } from '../version.js';
 import { zodToFieldSchema } from '../zod-form.js';
 import { AGENT_REFRESH_CHANNEL } from '../agent-refresh.js';
 import type { ExternalOAuthBrokerLike } from '../inventory.js';
+import { publicOrigin } from '../public-origin.js';
 
 /**
  * Cross-process live refresh: after persisting an enable/disable/schedule
@@ -268,12 +269,7 @@ function composioUserId(instanceId: string): string {
  * the actual capture happens server-side via getActiveConnection.
  */
 function buildCallbackUrl(req: FastifyRequest, _provider: string): string {
-  const configured = req.deps.publicUrl;
-  if (configured) return `${configured.replace(/\/$/, '')}/connectors`;
-  const host = (req.headers['x-forwarded-host'] ?? req.headers.host) as string | undefined;
-  const proto = ((req.headers['x-forwarded-proto'] as string) ?? 'http').split(',')[0];
-  if (!host) return `http://localhost/connectors`;
-  return `${proto}://${host}/connectors`;
+  return `${publicOrigin(req)}/connectors`;
 }
 
 function require503<T>(thing: T | undefined, reply: FastifyReply, label: string): thing is T {
