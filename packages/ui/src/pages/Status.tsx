@@ -50,7 +50,15 @@ export function Status(): JSX.Element {
 
   return (
     <div>
-      <PageHeader title="Status" description="Ops overview across this install." />
+      <PageHeader
+        title="Status"
+        description="Ops overview across this install."
+        right={
+          <Link to="/logs" className="btn-secondary min-h-11 md:min-h-0">
+            View logs
+          </Link>
+        }
+      />
       <div className="mx-auto max-w-6xl p-6 sm:p-8">
         <MissingCapabilityBanner />
         <div className="grid gap-6 lg:grid-cols-3">
@@ -59,6 +67,7 @@ export function Status(): JSX.Element {
             label="Recent runs"
             value={`${data.recentRuns.length}`}
             sub={`${ok} ok · ${failed} failed`}
+            href={failed > 0 ? '/logs?source=agent' : undefined}
           />
           <Tile
             label="Capabilities covered"

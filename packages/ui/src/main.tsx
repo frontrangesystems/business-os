@@ -16,6 +16,9 @@ import { Settings } from './pages/Settings';
 import { AuthProvider, RequireAuth } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
 import { ToastProvider } from './lib/toast';
+import { installClientErrorReporting } from './lib/client-log';
+
+installClientErrorReporting();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('root element missing');
