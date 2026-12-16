@@ -25,9 +25,9 @@ function LastRunCell({ run }: { run: AgentSummary['lastRun'] }): JSX.Element {
   const className = run.ok === true ? 'pill-ok' : run.ok === false ? 'pill-bad' : 'pill-warn';
   const label = run.ok === true ? 'ok' : run.ok === false ? 'failed' : 'running';
   return (
-    <div className="flex items-center gap-2">
-      <span className={className}>{label}</span>
-      <span className="truncate text-xs text-ink-500 dark:text-ink-400">{run.summary ?? ''}</span>
+    <div className="flex min-w-0 max-w-xs items-center gap-2">
+      <span className={`${className} shrink-0`}>{label}</span>
+      <span className="min-w-0 truncate text-xs text-ink-500 dark:text-ink-400">{run.summary ?? ''}</span>
     </div>
   );
 }
