@@ -61,7 +61,7 @@ export function Status(): JSX.Element {
       />
       <div className="mx-auto max-w-6xl p-6 sm:p-8">
         <MissingCapabilityBanner />
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[repeat(3,minmax(0,1fr))]">
           <Tile label="Agents" value={data.agentCount.toString()} href="/agents" />
           <Tile
             label="Recent runs"
