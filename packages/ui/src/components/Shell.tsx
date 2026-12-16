@@ -263,6 +263,7 @@ export function Shell(): JSX.Element {
           )}
           <SidebarLabel>Operator</SidebarLabel>
           {isAdmin && <NavItem to="/status" icon="activity">Status</NavItem>}
+          {isAdmin && <NavItem to="/logs" icon="file-text">Logs</NavItem>}
           <NavItem to="/audit" icon="scroll-text">Audit log</NavItem>
           {isAdmin && <NavItem to="/modules-admin" icon="boxes">Modules</NavItem>}
           {isAdmin && <NavItem to="/users" icon="user-cog">Users</NavItem>}

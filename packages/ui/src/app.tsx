@@ -20,7 +20,11 @@ import { AuthProvider, RequireAuth, RequireAdmin } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
 import { ToastProvider } from './lib/toast';
 import { BrandingProvider, type Branding } from './lib/branding';
+import { installClientErrorReporting } from './lib/client-log';
+import { Logs } from './pages/Logs';
 import type { ModuleUiPage } from '@frontrangesystems/business-os-module-sdk';
+
+export { reportClientError, type ClientErrorReport } from './lib/client-log';
 
 /**
  * Per-module UI bundle. A client shell that wants module pages to render
@@ -64,6 +68,8 @@ export function createOperatorApp(options: CreateOperatorAppOptions = {}): {
 
   return {
     mount(el): Root {
+      // Browser failures (uncaught errors, failed calls) go to the admin Logs page.
+      installClientErrorReporting();
       const root = createRoot(el);
       root.render(
         <StrictMode>
@@ -112,6 +118,16 @@ export function createOperatorApp(options: CreateOperatorAppOptions = {}): {
                         /connectors. Redirect to preserve any saved bookmarks. */}
                     <Route path="providers" element={<Navigate to="/connectors?tab=available" replace />} />
                     <Route path="audit" element={<AuditPage />} />
+                    {/* Logs (what broke) — admin only, mirrors the server's
+                        requireRole('admin') on /api/logs. */}
+                    <Route
+                      path="logs"
+                      element={
+                        <RequireAdmin>
+                          <Logs />
+                        </RequireAdmin>
+                      }
+                    />
                     {/* User management — admin only (route guard mirrors the
                         server's requireRole('admin') gate). */}
                     <Route

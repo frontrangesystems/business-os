@@ -9,6 +9,7 @@ import {
 import { sql as sqlOp } from 'drizzle-orm';
 import { pino, type Logger } from 'pino';
 import { buildApp, type AppDeps } from '../app.js';
+import { startAppLogPruner } from '../app-log.js';
 import { registerModuleRoutes, registerModuleBackgroundWorkers } from '../modules.js';
 import { createSecretsStore, loadSecretsKey } from '../secrets/index.js';
 import { parseEnv, type FrameworkEnv } from './env.js';
@@ -178,6 +179,10 @@ export async function startServer(opts: StartServerOpts): Promise<StartedServer>
     );
   }
 
+  // App log retention: drop rows past 30 days now and hourly. Plain unref'd
+  // interval in core (not the agent scheduler), so it runs in every mode.
+  const stopAppLogPruner = startAppLogPruner(db, log);
+
   const encryptionKey = loadSecretsKey({ SECRETS_KEY: env.SECRETS_KEY });
   const secrets = createSecretsStore(db, encryptionKey);
 
@@ -299,6 +304,7 @@ export async function startServer(opts: StartServerOpts): Promise<StartedServer>
   const shutdown = async (): Promise<void> => {
     if (stopped) return;
     stopped = true;
+    stopAppLogPruner();
     if (app) await app.close().catch(() => {});
     if (trigger?.stop) await trigger.stop().catch(() => {});
     await sql.end({ timeout: 5 }).catch(() => {});

@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { users, userRoles } from '@frontrangesystems/business-os-db';
 import { authContract } from '@frontrangesystems/business-os-api-contract';
 import { SESSION_COOKIE } from '../app.js';
-import { requireUser } from './_require-user.js';
+import { requireUser, readSessionCookie } from './_require-user.js';
 import { sendPasswordResetEmail } from '../system-email.js';
 import {
   verifyEmailPassword,
@@ -53,16 +53,6 @@ function buildCookie(
 
 function clearCookie(name: string, secure: boolean): string {
   return buildCookie(name, '', new Date(0), secure);
-}
-
-function readSessionCookie(req: FastifyRequest): string | null {
-  const raw = req.headers.cookie;
-  if (!raw) return null;
-  for (const part of raw.split(';')) {
-    const [k, ...rest] = part.trim().split('=');
-    if (k === SESSION_COOKIE) return rest.join('=');
-  }
-  return null;
 }
 
 export function registerAuthRoutes(app: FastifyInstance): void {

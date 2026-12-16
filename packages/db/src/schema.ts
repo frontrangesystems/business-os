@@ -8,6 +8,8 @@ import {
   uniqueIndex,
   index,
   primaryKey,
+  bigserial,
+  integer,
 } from 'drizzle-orm/pg-core';
 
 /**
@@ -223,6 +225,41 @@ export const auditLog = pgTable(
 );
 
 // -----------------------------------------------------------------------------
+// app log — failures an admin needs to see (server 5xx, browser errors)
+// -----------------------------------------------------------------------------
+
+/**
+ * One row per failure: a server response with status >= 500, or an error the
+ * browser reported via POST /api/client-log. Not the audit log (that records
+ * state changes). Agent failures stay in agent_runs and are merged in at read
+ * time. Never holds secrets: no bodies, no query strings, no auth headers.
+ * Pruned after 30 days.
+ */
+export const appLog = pgTable(
+  'app_log',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    source: text('source', { enum: ['browser', 'server'] }).notNull(),
+    level: text('level', { enum: ['error', 'warn'] }).notNull(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    requestId: text('request_id'),
+    method: text('method'),
+    /** Path only; the query string is stripped before insert. */
+    url: text('url'),
+    status: integer('status'),
+    /** Capped at 1000 chars by the writer. */
+    message: text('message').notNull(),
+    /** { stack?, userAgent?, page?, ... } — stack capped at 8000 chars. */
+    detail: jsonb('detail'),
+  },
+  (t) => ({
+    atIdx: index('app_log_at_idx').on(t.at.desc()),
+    userAtIdx: index('app_log_user_at_idx').on(t.userId, t.at.desc()),
+  }),
+);
+
+// -----------------------------------------------------------------------------
 // agent runs — every scheduled or manual run records its outcome
 // -----------------------------------------------------------------------------
 
@@ -322,6 +359,8 @@ export type Secret = typeof secrets.$inferSelect;
 export type NewSecret = typeof secrets.$inferInsert;
 export type AuditLogRow = typeof auditLog.$inferSelect;
 export type NewAuditLogRow = typeof auditLog.$inferInsert;
+export type AppLogRow = typeof appLog.$inferSelect;
+export type NewAppLogRow = typeof appLog.$inferInsert;
 export type AgentRun = typeof agentRuns.$inferSelect;
 export type NewAgentRun = typeof agentRuns.$inferInsert;
 export type PendingAction = typeof pendingActions.$inferSelect;

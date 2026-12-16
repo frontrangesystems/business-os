@@ -6,6 +6,7 @@
  */
 
 import type { FriendlySchedule } from '@frontrangesystems/business-os-agent-sdk';
+import { reportClientError, markReported, pageIsLeaving, CLIENT_LOG_PATH } from './client-log';
 
 export type { FriendlySchedule } from '@frontrangesystems/business-os-agent-sdk';
 
@@ -37,13 +38,33 @@ interface RequestOpts {
 
 export async function api<T = unknown>(path: string, opts: RequestOpts = {}): Promise<T> {  // eslint-disable-line @typescript-eslint/no-unused-vars
   const { method = 'GET', body, signal } = opts;
-  const res = await fetch(path, {
-    method,
-    credentials: 'include',
-    headers: body !== undefined ? { 'content-type': 'application/json' } : {},
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    signal,
-  });
+  // Failures go to the admin Logs page, except failures of the log endpoint itself.
+  const reportable = !path.startsWith(CLIENT_LOG_PATH);
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: 'include',
+      headers: body !== undefined ? { 'content-type': 'application/json' } : {},
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
+    });
+  } catch (err) {
+    // A network failure never reached the server, so only the browser can log it,
+    // as a warning: it is often the user's connection, not the app. A cancelled
+    // request, or one the browser dropped because the page is going away
+    // ("Failed to fetch" on navigation), is not a failure.
+    const aborted = err instanceof Error && err.name === 'AbortError';
+    if (reportable && !aborted && !pageIsLeaving()) {
+      reportClientError({
+        level: 'warn',
+        message: `Network error: ${method} ${path.split('?')[0]}${err instanceof Error ? ` (${err.message})` : ''}`,
+        detail: { kind: 'network', method, url: path },
+      });
+      markReported(err);
+    }
+    throw err;
+  }
 
   let parsedBody: unknown = null;
   const text = await res.text();
@@ -60,7 +81,18 @@ export async function api<T = unknown>(path: string, opts: RequestOpts = {}): Pr
       (parsedBody && typeof parsedBody === 'object' && 'error' in parsedBody
         ? String((parsedBody as { error: unknown }).error)
         : null) ?? `HTTP ${res.status}`;
-    throw new ApiError(res.status, message, parsedBody);
+    const error = new ApiError(res.status, message, parsedBody);
+    // A 5xx carrying our x-request-id came from the app, which already wrote a
+    // server row. Only a 5xx without one (Fly's proxy answering 502/503 because
+    // the app never did) is reported from here.
+    if (reportable && res.status >= 500 && !res.headers.get('x-request-id')) {
+      reportClientError({
+        message: `${method} ${path.split('?')[0]} responded ${res.status}: ${message}`,
+        detail: { kind: 'api', method, url: path, status: res.status },
+      });
+      markReported(error);
+    }
+    throw error;
   }
   return parsedBody as T;
 }
@@ -157,6 +189,28 @@ export interface AuditEntry {
   agentSlug: string | null;
   requestId: string | null;
   meta: Record<string, unknown> | null;
+}
+
+export type LogSince = '24h' | '7d' | '30d';
+export type LogSource = 'browser' | 'server' | 'agent';
+export type LogLevel = 'error' | 'warn';
+
+/** One row on the Logs page (GET /api/logs). */
+export interface LogEntry {
+  /** `app:<id>` or `run:<uuid>`. */
+  id: string;
+  at: string;
+  source: LogSource;
+  level: LogLevel;
+  userId: string | null;
+  userEmail: string | null;
+  requestId: string | null;
+  method: string | null;
+  /** Request path, the page, or `/runs/<id>` for an agent run. */
+  url: string | null;
+  status: number | null;
+  message: string;
+  detail: Record<string, unknown> | null;
 }
 
 export interface ConnectorCapability {
@@ -361,6 +415,17 @@ export const Api = {
     return api<{ entries: AuditEntry[]; nextBefore: string | null }>(
       `/api/audit${s ? '?' + s : ''}`,
     );
+  },
+
+  /** Failures for the Logs page (server 5xx, browser errors, failed agent runs) — admin only. */
+  listLogs: (opts: { since?: LogSince; source?: LogSource | 'all'; level?: LogLevel; userId?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.since) q.set('since', opts.since);
+    if (opts.source) q.set('source', opts.source);
+    if (opts.level) q.set('level', opts.level);
+    if (opts.userId) q.set('userId', opts.userId);
+    const s = q.toString();
+    return api<{ entries: LogEntry[] }>(`/api/logs${s ? '?' + s : ''}`);
   },
 
   listConnectors: () => api<{ capabilities: ConnectorCapability[] }>('/api/connectors'),
