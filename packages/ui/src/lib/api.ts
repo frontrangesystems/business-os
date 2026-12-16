@@ -108,7 +108,7 @@ export interface Me {
 }
 
 /** Audience tag as sent by the server (V1: everyone | admins). */
-export type WireAudience = { kind: 'everyone' } | { kind: 'admins' };
+export type WireAudience = { kind: 'everyone' } | { kind: 'admins' } | { kind: 'roles'; roles: string[] };
 
 export interface ManagedUser {
   id: string;

@@ -22,6 +22,9 @@ import { ToastProvider } from './lib/toast';
 import { BrandingProvider, type Branding } from './lib/branding';
 import { installClientErrorReporting } from './lib/client-log';
 import { Logs } from './pages/Logs';
+import { canSee, isFocused, NavPolicyProvider, useNavPolicy } from './lib/nav-policy';
+import { useAuth } from './lib/auth';
+import type { ReactNode } from 'react';
 import type { ModuleUiPage } from '@frontrangesystems/business-os-module-sdk';
 
 export { reportClientError, type ClientErrorReport } from './lib/client-log';
@@ -49,6 +52,12 @@ export interface CreateOperatorAppOptions {
    * falls back to a generic "Business OS" header. See `./lib/branding`.
    */
   branding?: Branding;
+  /**
+   * Roles that get a focused shell: a user whose every role is listed here
+   * (and who isn't an admin) sees only the module pages their roles allow
+   * plus Account, and lands on the first of those instead of the Dashboard.
+   */
+  focusedRoles?: string[];
 }
 
 /**
@@ -65,6 +74,30 @@ export function createOperatorApp(options: CreateOperatorAppOptions = {}): {
 } {
   const modules = options.modules ?? [];
   const branding = options.branding ?? null;
+  const navPolicy = { focusedRoles: options.focusedRoles ?? [] };
+  const pages = modules.flatMap((m) => m.pages.filter((p) => p.navLabel).map((p) => ({ audience: p.audience, to: `/modules/${m.slug}${p.path ? '/' + p.path : ''}` })));
+
+  /** Where someone starts: a focused user's first page, everyone else the Dashboard. */
+  function Home(): JSX.Element {
+    const { state } = useAuth();
+    const roles = state.kind === 'authenticated' ? state.user.roles : [];
+    const focused = isFocused(useNavPolicy(), roles);
+    const first = focused ? pages.find((p) => canSee(p.audience, roles)) : undefined;
+    // A focused user with no page of their own goes to Account, never back to a page that sends them home.
+    return <Navigate to={first?.to ?? (focused ? '/settings' : '/dashboard')} replace />;
+  }
+  /** A page this user's roles can't see sends them home instead (the nav doesn't list it either). */
+  function RequireAudience({ audience, children }: { audience?: { kind: string; roles?: string[] }; children: ReactNode }): JSX.Element {
+    const { state } = useAuth();
+    const roles = state.kind === 'authenticated' ? state.user.roles : [];
+    return canSee(audience, roles) ? <>{children}</> : <Navigate to="/" replace />;
+  }
+  /** The framework's own pages are hidden from focused users; a bookmark to one sends them home. */
+  function RequireUnfocused({ children }: { children: ReactNode }): JSX.Element {
+    const { state } = useAuth();
+    const roles = state.kind === 'authenticated' ? state.user.roles : [];
+    return isFocused(useNavPolicy(), roles) ? <Home /> : <>{children}</>;
+  }
 
   return {
     mount(el): Root {
@@ -77,6 +110,7 @@ export function createOperatorApp(options: CreateOperatorAppOptions = {}): {
             <ToastProvider>
               <ThemeProvider>
               <BrandingProvider value={branding}>
+              <NavPolicyProvider value={navPolicy}>
               <AuthProvider>
                 <Routes>
                   <Route path="/login" element={<Login />} />
@@ -90,8 +124,8 @@ export function createOperatorApp(options: CreateOperatorAppOptions = {}): {
                       </RequireAuth>
                     }
                   >
-                    <Route index element={<Navigate to="/dashboard" replace />} />
-                    <Route path="dashboard" element={<Dashboard />} />
+                    <Route index element={<Home />} />
+                    <Route path="dashboard" element={<RequireUnfocused><Dashboard /></RequireUnfocused>} />
                     {/* Status is the former dashboard (ops/status) — admin only,
                         mirrors the server's requireRole('admin') on /api/status. */}
                     <Route
@@ -102,8 +136,8 @@ export function createOperatorApp(options: CreateOperatorAppOptions = {}): {
                         </RequireAdmin>
                       }
                     />
-                    <Route path="agents" element={<AgentsList />} />
-                    <Route path="agents/:slug" element={<AgentDetail />} />
+                    <Route path="agents" element={<RequireUnfocused><AgentsList /></RequireUnfocused>} />
+                    <Route path="agents/:slug" element={<RequireUnfocused><AgentDetail /></RequireUnfocused>} />
                     <Route path="runs/:id" element={<RunDetail />} />
                     {/* Connectors/Providers is an admin-only area. */}
                     <Route
@@ -117,7 +151,7 @@ export function createOperatorApp(options: CreateOperatorAppOptions = {}): {
                     {/* /providers used to be its own page; it's now a tab on
                         /connectors. Redirect to preserve any saved bookmarks. */}
                     <Route path="providers" element={<Navigate to="/connectors?tab=available" replace />} />
-                    <Route path="audit" element={<AuditPage />} />
+                    <Route path="audit" element={<RequireUnfocused><AuditPage /></RequireUnfocused>} />
                     {/* Logs (what broke) — admin only, mirrors the server's
                         requireRole('admin') on /api/logs. */}
                     <Route
@@ -165,7 +199,9 @@ export function createOperatorApp(options: CreateOperatorAppOptions = {}): {
                               <p.Component />
                             </RequireAdmin>
                           ) : (
-                            <p.Component />
+                            <RequireAudience audience={p.audience}>
+                              <p.Component />
+                            </RequireAudience>
                           );
                         return (
                           <Route
@@ -185,6 +221,7 @@ export function createOperatorApp(options: CreateOperatorAppOptions = {}): {
                   </Route>
                 </Routes>
               </AuthProvider>
+              </NavPolicyProvider>
               </BrandingProvider>
               </ThemeProvider>
             </ToastProvider>
