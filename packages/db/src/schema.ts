@@ -263,12 +263,11 @@ export const appLog = pgTable(
 // feedback — problems and ideas people send from inside the app
 // -----------------------------------------------------------------------------
 
-export const FEEDBACK_KINDS = ['problem', 'idea'] as const;
-export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
-export const FEEDBACK_STATUSES = ['new', 'planned', 'doing', 'done', 'wont'] as const;
-export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
-/** The longest message a person can send (also a CHECK in 0007). */
-export const FEEDBACK_MESSAGE_MAX = 4000;
+// The values the 0007 CHECKs allow. The limits (message length, note length)
+// live in business-os-api-contract's feedbackContract; core's tests check the
+// lists below match it.
+const FEEDBACK_KINDS = ['problem', 'idea'] as const;
+const FEEDBACK_STATUSES = ['new', 'planned', 'doing', 'done', 'wont'] as const;
 
 /**
  * One row per item sent from the in-app Feedback dialog. `userLabel` is the

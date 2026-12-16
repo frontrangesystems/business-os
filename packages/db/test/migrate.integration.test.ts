@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import postgres from 'postgres';
 import { resolve } from 'node:path';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, readdir, copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runMigrations } from '../src/migrate.js';
@@ -126,6 +126,41 @@ d('migration runner (real Postgres)', () => {
       SELECT user_id, user_label FROM feedback WHERE id = ${row!.id}
     `;
     expect(kept).toEqual({ user_id: null, user_label: 'fb@example.com' });
+  });
+
+  it('0007 applies over a populated database that stopped at 0006', async () => {
+    await dropAll(TEST_DATABASE_URL);
+    // Same owner, only 0001..0006: what an install looks like before this release.
+    const dir = await mkdtemp(join(tmpdir(), 'biz-os-pre-0007-'));
+    try {
+      for (const f of await readdir(coreMigrations.dir)) {
+        if (f.endsWith('.sql') && f < '0007') await copyFile(join(coreMigrations.dir, f), join(dir, f));
+      }
+      const pre = await runMigrations(sql, [{ owner: coreMigrations.owner, dir }]);
+      expect(pre.applied.at(-1)?.name).toBe('0006_app_log');
+
+      const [u] = await sql<{ id: string }[]>`
+        INSERT INTO users (email, password_hash) VALUES ('pre@example.com', 'dummy') RETURNING id
+      `;
+      await sql`INSERT INTO user_roles (user_id, role) VALUES (${u!.id}, 'admin')`;
+      await sql`INSERT INTO settings (scope, value) VALUES ('platform:system-email', ${sql.json({ fromAddress: 'a@example.com' })})`;
+      await sql`INSERT INTO app_log (source, level, user_id, message) VALUES ('browser', 'error', ${u!.id}, 'boom')`;
+
+      const run = await runMigrations(sql, [coreMigrations]);
+      expect(run.applied.map((a) => a.name)).toEqual(['0007_feedback']);
+
+      const [counts] = await sql<{ users: number; roles: number; settings: number; logs: number; feedback: number }[]>`
+        SELECT (SELECT count(*)::int FROM users) AS users,
+               (SELECT count(*)::int FROM user_roles) AS roles,
+               (SELECT count(*)::int FROM settings) AS settings,
+               (SELECT count(*)::int FROM app_log) AS logs,
+               (SELECT count(*)::int FROM feedback) AS feedback
+      `;
+      expect(counts).toEqual({ users: 1, roles: 1, settings: 1, logs: 1, feedback: 0 });
+      await sql`INSERT INTO feedback (user_id, user_label, kind, message) VALUES (${u!.id}, 'pre@example.com', 'problem', 'works')`;
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('detects checksum drift', async () => {
