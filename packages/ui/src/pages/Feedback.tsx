@@ -6,6 +6,7 @@ import {
   type FeedbackKind,
   type FeedbackStatus,
 } from '../lib/api';
+import { feedbackContract } from '@frontrangesystems/business-os-api-contract';
 import { apiErrorMessage } from '../lib/api-errors';
 import { useToast } from '../lib/toast';
 import { PageHeader } from '../components/PageHeader';
@@ -18,7 +19,7 @@ const STATUS_LABEL: Record<FeedbackStatus, string> = {
   wont: "Won't do",
 };
 const STATUSES = Object.keys(STATUS_LABEL) as FeedbackStatus[];
-const NOTE_MAX = 4000;
+const NOTE_MAX = feedbackContract.FEEDBACK_NOTE_MAX;
 /** Longer messages start clamped, with a Show more toggle. */
 const LONG_MESSAGE = 280;
 
@@ -244,14 +245,18 @@ function Body({ item, onChange }: { item: FeedbackItem; onChange: (next: Feedbac
     <div className="min-w-0 space-y-2">
       <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
         <KindPill kind={item.kind} />
-        {item.page ? (
+        {/* Only an in-app path becomes a link; anything else (older rows, a
+            hand-made request) shows as text, never as an href. */}
+        {item.page && feedbackContract.isAppPath(item.page) ? (
           <Link
             to={item.page}
-            className="min-w-0 truncate font-mono text-accent transition-colors hover:text-accent-hover hover:underline"
+            className="inline-flex min-h-11 min-w-0 items-center font-mono text-accent transition-colors hover:text-accent-hover hover:underline md:min-h-0"
             title={item.page}
           >
-            {item.page}
+            <span className="truncate">{item.page}</span>
           </Link>
+        ) : item.page ? (
+          <span className="min-w-0 truncate font-mono text-ink-500 dark:text-ink-400" title={item.page}>{item.page}</span>
         ) : (
           <span className="text-ink-500 dark:text-ink-400">No page</span>
         )}

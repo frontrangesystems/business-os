@@ -37,7 +37,7 @@ export function Logs(): JSX.Element {
   // ?userId= (linked from the Feedback page) preselects the user filter.
   const [userId, setUserId] = useState(() => {
     const u = params.get('userId') ?? '';
-    return /^[0-9a-f-]{36}$/i.test(u) ? u : '';
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(u) ? u : '';
   });
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());

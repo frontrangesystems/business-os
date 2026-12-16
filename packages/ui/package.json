@@ -31,6 +31,7 @@
   },
   "dependencies": {
     "@frontrangesystems/business-os-agent-sdk": "workspace:^",
+    "@frontrangesystems/business-os-api-contract": "workspace:^",
     "@frontrangesystems/business-os-module-sdk": "workspace:^",
     "@radix-ui/react-alert-dialog": "^1.1.16",
     "@radix-ui/react-dialog": "^1.1.16",

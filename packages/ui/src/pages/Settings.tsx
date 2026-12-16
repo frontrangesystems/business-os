@@ -846,12 +846,12 @@ function FeedbackNotifySection(): JSX.Element {
             />
           </div>
           <div className="flex items-center gap-3">
-            <button type="submit" className="btn-primary" disabled={!draft.trim() || busy}>
+            <button type="submit" className="btn-primary min-h-11 md:min-h-0" disabled={!draft.trim() || busy}>
               {running === 'save' ? 'Saving…' : 'Save'}
             </button>
             <button
               type="button"
-              className="btn-secondary"
+              className="btn-secondary min-h-11 md:min-h-0"
               onClick={() => {
                 setEditing(false);
                 setDraft('');

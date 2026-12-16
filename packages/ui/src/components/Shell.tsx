@@ -83,6 +83,7 @@ export function Shell(): JSX.Element {
   const wasOpen = useRef(false);
   const [version, setVersion] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const feedbackButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     try {
@@ -345,12 +346,13 @@ export function Shell(): JSX.Element {
           )}
           {narrow && (
             <button
+              ref={feedbackButton}
               type="button"
               onClick={() => setFeedbackOpen(true)}
-              aria-label="Send feedback"
-              className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-ink-100"
+              className="ml-auto inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink-900 dark:text-ink-300 dark:hover:bg-ink-800 dark:hover:text-ink-100"
             >
               <MessageSquare className="size-5" strokeWidth={1.75} aria-hidden="true" />
+              Feedback
             </button>
           )}
         </header>
@@ -358,7 +360,18 @@ export function Shell(): JSX.Element {
           <Outlet />
         </div>
       </main>
-      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} version={version} />
+      <FeedbackDialog
+        open={feedbackOpen}
+        onOpenChange={setFeedbackOpen}
+        version={version}
+        // On a phone the drawer button that opened it is now hidden and inert;
+        // land on the top bar's Feedback button instead.
+        onCloseAutoFocus={(e) => {
+          if (!narrow) return;
+          e.preventDefault();
+          (feedbackButton.current ?? hamburger.current)?.focus();
+        }}
+      />
     </div>
   );
 }

@@ -1,12 +1,13 @@
 import { useId, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useLocation } from 'react-router-dom';
+import { Check } from 'lucide-react';
+import { feedbackContract } from '@frontrangesystems/business-os-api-contract';
 import { Api, ApiError, type FeedbackKind } from '../lib/api';
 import { apiErrorMessage } from '../lib/api-errors';
 import { useToast } from '../lib/toast';
 
-/** Matches the server's cap (FEEDBACK_MESSAGE_MAX in business-os-db). */
-export const FEEDBACK_MAX = 4000;
+const FEEDBACK_MAX = feedbackContract.FEEDBACK_MESSAGE_MAX;
 /** The counter shows once the message is this close to the cap. */
 const COUNTER_FROM = FEEDBACK_MAX - 500;
 
@@ -35,10 +36,13 @@ export function FeedbackDialog({
   open,
   onOpenChange,
   version,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   version: string | null;
+  /** Where focus goes on close. Default: back to whatever had it when the dialog opened. */
+  onCloseAutoFocus?: (e: Event) => void;
 }): JSX.Element {
   const { toast } = useToast();
   const location = useLocation();
@@ -94,6 +98,7 @@ export function FeedbackDialog({
             e.preventDefault();
             textarea.current?.focus();
           }}
+          onCloseAutoFocus={onCloseAutoFocus}
           className="card fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[min(calc(100vw-2rem),32rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain p-5 focus:outline-none sm:p-6"
         >
           <Dialog.Title className="text-base font-semibold tracking-tight text-ink-900 dark:text-ink-100">
@@ -116,10 +121,10 @@ export function FeedbackDialog({
                 {KINDS.map((k) => (
                   <label
                     key={k.value}
-                    className={`flex min-h-11 cursor-pointer items-center justify-center rounded-md px-3 py-2 text-center text-sm font-medium ring-1 transition-colors focus-within:ring-2 focus-within:ring-accent md:min-h-0 ${
+                    className={`flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-center text-sm font-medium transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent md:min-h-0 ${
                       kind === k.value
-                        ? 'bg-accent/10 text-accent ring-accent dark:bg-accent/20'
-                        : 'text-ink-700 ring-ink-200 hover:bg-ink-50 dark:text-ink-200 dark:ring-ink-700 dark:hover:bg-ink-800'
+                        ? 'bg-accent/10 text-accent ring-2 ring-accent dark:bg-accent/20'
+                        : 'text-ink-700 ring-1 ring-ink-200 hover:bg-ink-50 dark:text-ink-200 dark:ring-ink-700 dark:hover:bg-ink-800'
                     }`}
                   >
                     <input
@@ -130,6 +135,8 @@ export function FeedbackDialog({
                       onChange={() => setKind(k.value)}
                       className="sr-only"
                     />
+                    {/* Selected is shown by the check and the heavier ring, not color alone. */}
+                    {kind === k.value && <Check className="size-4 shrink-0" strokeWidth={2.25} aria-hidden="true" />}
                     {k.label}
                   </label>
                 ))}
