@@ -10,3 +10,12 @@ export * from './sentry.js';
 export * from './agent-refresh.js';
 export { requireUser, requireRole } from './routes/_require-user.js';
 export { registerUserRoutes } from './routes/users.js';
+export {
+  insertAppLog,
+  writeAppLog,
+  pruneAppLog,
+  startAppLogPruner,
+  mergeLogEntries,
+  type LogEntry,
+  type LogSource,
+} from './app-log.js';

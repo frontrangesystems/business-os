@@ -6,6 +6,8 @@ import type { Db } from '@frontrangesystems/business-os-db';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerUserRoutes } from './routes/users.js';
+import { registerLogRoutes } from './routes/logs.js';
+import { stripQuery, capText, writeAppLog, TokenBucket, STACK_MAX } from './app-log.js';
 import { registerUiServe } from './ui-serve.js';
 import { registerFastifySentry } from './sentry.js';
 import { registerModuleRoutes } from './modules.js';
@@ -87,6 +89,8 @@ declare module 'fastify' {
     deps: AppDeps;
     user?: { id: string; email: string; roles: string[] } | null;
     audit(action: string, meta?: Record<string, unknown>): Promise<void>;
+    /** The error behind a failed response, stashed by onError for the app_log row. */
+    appLogError?: Error;
   }
 }
 
@@ -161,11 +165,40 @@ export function buildApp(deps: AppDeps): FastifyInstance & { deps: AppDeps } {
   // request shape, status, and elapsed time. Level tracks the status class so a
   // 5xx surfaces at error and a 4xx at warn. Health/readiness probes are skipped
   // — Fly hits them constantly and they'd drown the real traffic.
+  // Server failures also go to app_log (the admin Logs page): onError stashes
+  // the error, onResponse writes one row per 5xx. 4xx is the caller's problem
+  // and is not stored. Fire and forget, capped per process so an error storm
+  // can't flood the table.
+  const serverLogCap = new TokenBucket(60);
+  app.addHook('onError', async (req, _reply, error) => {
+    req.appLogError = error;
+  });
+
   app.addHook('onResponse', async (req, reply) => {
-    if (req.url === '/healthz' || req.url === '/readyz') return;
+    // Path only: query strings can carry reset tokens and must not reach stdout.
+    const path = stripQuery(req.url);
+    if (path === '/healthz' || path === '/readyz') return;
+    if (reply.statusCode >= 500 && serverLogCap.take()) {
+      const err = req.appLogError;
+      writeAppLog(
+        deps.db,
+        {
+          source: 'server',
+          level: 'error',
+          userId: req.user?.id ?? null,
+          requestId: req.requestId,
+          method: req.method,
+          url: path,
+          status: reply.statusCode,
+          message: err?.message || `${req.method} ${path} responded ${reply.statusCode}`,
+          detail: err?.stack ? { stack: capText(err.stack, STACK_MAX) } : null,
+        },
+        req.log,
+      );
+    }
     const line = {
       method: req.method,
-      url: req.url,
+      url: path,
       statusCode: reply.statusCode,
       responseTimeMs: Math.round(reply.elapsedTime),
       user_id: req.user?.id ?? null,
@@ -209,6 +242,7 @@ export function buildApp(deps: AppDeps): FastifyInstance & { deps: AppDeps } {
   registerAuthRoutes(app);
   registerAdminRoutes(app);
   registerUserRoutes(app, deps.customRoles);
+  registerLogRoutes(app);
 
   // Modules go under /api/modules/<slug>. Registration is async (loads settings
   // from the DB) and must happen BEFORE Fastify's ready phase — startServer
