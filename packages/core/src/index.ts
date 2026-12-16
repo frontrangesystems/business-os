@@ -19,3 +19,9 @@ export {
   type LogEntry,
   type LogSource,
 } from './app-log.js';
+export {
+  FEEDBACK_SETTINGS_SCOPE,
+  getFeedbackNotifyEmail,
+  saveFeedbackNotifyEmail,
+  notifyNewFeedback,
+} from './feedback.js';

@@ -7,6 +7,7 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerUserRoutes } from './routes/users.js';
 import { registerLogRoutes } from './routes/logs.js';
+import { registerFeedbackRoutes } from './routes/feedback.js';
 import { stripQuery, capText, writeAppLog, TokenBucket, STACK_MAX } from './app-log.js';
 import { registerUiServe } from './ui-serve.js';
 import { registerFastifySentry } from './sentry.js';
@@ -243,6 +244,7 @@ export function buildApp(deps: AppDeps): FastifyInstance & { deps: AppDeps } {
   registerAdminRoutes(app);
   registerUserRoutes(app, deps.customRoles);
   registerLogRoutes(app);
+  registerFeedbackRoutes(app);
 
   // Modules go under /api/modules/<slug>. Registration is async (loads settings
   // from the DB) and must happen BEFORE Fastify's ready phase — startServer
