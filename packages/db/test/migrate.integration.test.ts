@@ -94,6 +94,40 @@ d('migration runner (real Postgres)', () => {
     expect(roles.map((r) => r.role)).toEqual(['admin']);
   });
 
+  it('0007 adds feedback after 0006, with its checks and defaults', async () => {
+    await dropAll(TEST_DATABASE_URL);
+    const run = await runMigrations(sql, [coreMigrations]);
+    const names = run.applied.map((a) => a.name);
+    expect(names.indexOf('0007_feedback')).toBe(names.indexOf('0006_app_log') + 1);
+
+    const [u] = await sql<{ id: string }[]>`
+      INSERT INTO users (email, password_hash) VALUES ('fb@example.com', 'dummy') RETURNING id
+    `;
+    const [row] = await sql<{ id: string; status: string }[]>`
+      INSERT INTO feedback (user_id, user_label, page, kind, message)
+      VALUES (${u!.id}, 'fb@example.com', '/dashboard', 'idea', 'More coffee')
+      RETURNING id, status
+    `;
+    expect(row!.status).toBe('new');
+
+    await expect(sql`
+      INSERT INTO feedback (user_label, kind, message) VALUES ('x', 'rant', 'hi')
+    `).rejects.toThrow(/check/i);
+    await expect(sql`
+      INSERT INTO feedback (user_label, kind, message, status) VALUES ('x', 'idea', 'hi', 'closed')
+    `).rejects.toThrow(/check/i);
+    await expect(sql`
+      INSERT INTO feedback (user_label, kind, message) VALUES ('x', 'idea', ${'a'.repeat(4001)})
+    `).rejects.toThrow(/check/i);
+
+    // Deleting the sender keeps the item; the label still says who sent it.
+    await sql`DELETE FROM users WHERE id = ${u!.id}`;
+    const [kept] = await sql<{ user_id: string | null; user_label: string }[]>`
+      SELECT user_id, user_label FROM feedback WHERE id = ${row!.id}
+    `;
+    expect(kept).toEqual({ user_id: null, user_label: 'fb@example.com' });
+  });
+
   it('detects checksum drift', async () => {
     // Make a tiny custom owner, apply it, then mutate it on disk.
     const dir = await mkdtemp(join(tmpdir(), 'biz-os-drift-'));
