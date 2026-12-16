@@ -31,7 +31,7 @@ const LOGS_MAX = 500;
 const DETAIL_KEYS_MAX = 20;
 const DETAIL_STRING_MAX = 500;
 // Keys a careless caller might put a secret under. Dropped, never stored.
-const SECRET_KEY_RE = /pass|secret|token|cookie|auth|key|session|credential/i;
+const SECRET_KEY_RE = /pass|secret|token|cookie|auth|key|session|credential|code|otp|jwt|bearer/i;
 
 const ClientLogBody = z.object({
   message: z.string().trim().min(1).max(4000),
@@ -57,6 +57,10 @@ const SINCE_MS: Record<'24h' | '7d' | '30d', number> = {
  * The client's IP for rate limiting. Fly sets `fly-client-ip` at its edge and
  * a client can't override it there; X-Forwarded-For (what req.ip reads under
  * trustProxy) is client-controlled, so it is deliberately not used.
+ *
+ * `fly-client-ip` is only trustworthy behind Fly's proxy. Anywhere else (local
+ * dev, another host) a caller can set it and pick a fresh bucket per request;
+ * the process-wide cap below is the backstop that still bounds the writes.
  */
 function clientIp(req: FastifyRequest): string {
   const fly = req.headers['fly-client-ip'];
@@ -113,53 +117,68 @@ export function registerLogRoutes(app: FastifyInstance): void {
   const global = new TokenBucket(60);
 
   // ---------- POST /api/client-log ----------
-  app.post('/api/client-log', { bodyLimit: CLIENT_LOG_BODY_LIMIT }, async (req, reply) => {
-    const type = req.headers['content-type'] ?? '';
-    if (!type.toLowerCase().startsWith('application/json')) {
-      reply.code(415).send({ error: 'unsupported_media_type' });
-      return;
-    }
-    if (!perIp.take(clientIp(req)) || !global.take()) {
-      reply.code(429).send({ error: 'rate_limited' });
-      return;
-    }
-    const body = ClientLogBody.safeParse(req.body);
-    if (!body.success) {
-      reply.code(400).send({ error: 'invalid_input' });
-      return;
-    }
-
-    // Optional identity: a valid session attributes the row; no session is fine.
-    let userId: string | null = null;
-    const token = readSessionCookie(req);
-    if (token) {
-      const session = await lookupSession(req.deps.db, token).catch(() => null);
-      userId = session?.user.id ?? null;
-    }
-
-    const { method, url, status, detail } = cleanDetail(body.data.detail);
-    const page = body.data.page ? capText(stripQuery(body.data.page), 500) : null;
-    const ua = req.headers['user-agent'];
-    if (page) detail.page = page;
-    if (typeof ua === 'string') detail.userAgent = capText(ua, DETAIL_STRING_MAX);
-
-    await insertAppLog(
-      req.deps.db,
-      {
-        source: 'browser',
-        level: body.data.level,
-        userId,
-        requestId: req.requestId,
-        method,
-        url: url ?? page,
-        status,
-        message: body.data.message,
-        detail,
+  app.post(
+    '/api/client-log',
+    {
+      bodyLimit: CLIENT_LOG_BODY_LIMIT,
+      // Parse failures (malformed JSON, oversized or unsupported bodies) get a
+      // fixed reply. Fastify's default message can quote the body back.
+      errorHandler: (error, _req, reply) => {
+        const status = error.statusCode ?? 500;
+        if (status === 413) return reply.code(413).send({ error: 'payload_too_large' });
+        if (status === 415) return reply.code(415).send({ error: 'unsupported_media_type' });
+        if (status >= 400 && status < 500) return reply.code(400).send({ error: 'invalid_input' });
+        return reply.code(500).send({ error: 'internal' });
       },
-      req.log,
-    );
-    reply.code(204).send();
-  });
+    },
+    async (req, reply) => {
+      const type = req.headers['content-type'] ?? '';
+      if (!type.toLowerCase().startsWith('application/json')) {
+        reply.code(415).send({ error: 'unsupported_media_type' });
+        return;
+      }
+      if (!perIp.take(clientIp(req)) || !global.take()) {
+        reply.code(429).send({ error: 'rate_limited' });
+        return;
+      }
+      const body = ClientLogBody.safeParse(req.body);
+      if (!body.success) {
+        reply.code(400).send({ error: 'invalid_input' });
+        return;
+      }
+
+      // Optional identity: a valid session attributes the row; no session is fine.
+      let userId: string | null = null;
+      const token = readSessionCookie(req);
+      if (token) {
+        const session = await lookupSession(req.deps.db, token).catch(() => null);
+        userId = session?.user.id ?? null;
+      }
+
+      const { method, url, status, detail } = cleanDetail(body.data.detail);
+      const page = body.data.page ? capText(stripQuery(body.data.page), 500) : null;
+      const ua = req.headers['user-agent'];
+      if (page) detail.page = page;
+      if (typeof ua === 'string') detail.userAgent = capText(ua, DETAIL_STRING_MAX);
+
+      await insertAppLog(
+        req.deps.db,
+        {
+          source: 'browser',
+          level: body.data.level,
+          userId,
+          requestId: req.requestId,
+          method,
+          url: url ?? page,
+          status,
+          message: body.data.message,
+          detail,
+        },
+        req.log,
+      );
+      reply.code(204).send();
+    },
+  );
 
   // ---------- GET /api/logs ----------
   app.get('/api/logs', { preHandler: [requireUser, requireRole('admin')] }, async (req, reply) => {

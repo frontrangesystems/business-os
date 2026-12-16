@@ -158,6 +158,71 @@ d('app log (real Postgres)', () => {
     expect(joined).not.toContain('reset-abc123');
   });
 
+  it('caps server rows at 60 a minute per process', async () => {
+    const other = buildApp(baseDeps());
+    other.get('/test/storm', async () => {
+      throw new Error('storm');
+    });
+    await other.ready();
+    try {
+      for (let i = 0; i < 65; i++) {
+        expect((await other.inject({ method: 'GET', url: '/test/storm' })).statusCode).toBe(500);
+      }
+      await waitFor(async () => {
+        const [row] = await env.sql`SELECT count(*)::int AS n FROM app_log WHERE url = '/test/storm'`;
+        return row!.n >= 60 ? row : null;
+      });
+      await new Promise((res) => setTimeout(res, 150));
+      const [row] = await env.sql`SELECT count(*)::int AS n FROM app_log WHERE url = '/test/storm'`;
+      expect(row!.n).toBe(60);
+    } finally {
+      await other.close();
+    }
+  });
+
+  it('still answers 500 when the log insert fails, with no unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    // A db whose insert rejects (and one whose insert throws synchronously).
+    const rejecting = new Proxy(env.db, {
+      get(target, prop, recv) {
+        if (prop === 'insert') {
+          return () => ({ values: () => Promise.reject(new Error('db down')) });
+        }
+        return Reflect.get(target, prop, recv) as unknown;
+      },
+    });
+    const throwing = new Proxy(env.db, {
+      get(target, prop, recv) {
+        if (prop === 'insert') {
+          return () => {
+            throw new Error('db down');
+          };
+        }
+        return Reflect.get(target, prop, recv) as unknown;
+      },
+    });
+    try {
+      for (const db of [rejecting, throwing]) {
+        const broken = buildApp({ ...baseDeps(), db });
+        broken.get('/test/boom', async () => {
+          throw new Error('kaboom');
+        });
+        await broken.ready();
+        const r = await broken.inject({ method: 'GET', url: '/test/boom' });
+        expect(r.statusCode).toBe(500);
+        await broken.close();
+      }
+      await new Promise((res) => setTimeout(res, 100));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
   // ---------- POST /api/client-log ----------
 
   it('accepts an anonymous report: 204, empty body, row stored', async () => {
@@ -165,7 +230,24 @@ d('app log (real Postgres)', () => {
       {
         message: 'Card scan failed',
         page: '/modules/thunder/scan?code=xyz',
-        detail: { stack: 'Error: x\n at y', method: 'post', url: '/api/modules/thunder/scan?k=1', status: 502, step: 'ocr', apiKey: 'nope', nested: { a: 1 } },
+        detail: {
+          stack: 'Error: x\n at y',
+          method: 'post',
+          url: '/api/modules/thunder/scan?k=1',
+          status: 502,
+          step: 'ocr',
+          fileType: 'image/jpeg',
+          apiKey: 'nope',
+          resetCode: 'nope',
+          otp: 'nope',
+          jwt: 'nope',
+          bearer: 'nope',
+          sessionId: 'nope',
+          cookie: 'nope',
+          authHeader: 'nope',
+          password: 'nope',
+          nested: { a: 1 },
+        },
       },
       { 'user-agent': 'TestAgent/1.0' },
     );
@@ -177,9 +259,11 @@ d('app log (real Postgres)', () => {
     expect(row!.method).toBe('POST');
     expect(row!.url).toBe('/api/modules/thunder/scan');
     expect(row!.status).toBe(502);
+    // Exactly the safe keys: secret-looking keys and nested objects are dropped.
     expect(row!.detail).toEqual({
       stack: 'Error: x\n at y',
       step: 'ocr',
+      fileType: 'image/jpeg',
       page: '/modules/thunder/scan',
       userAgent: 'TestAgent/1.0',
     });
@@ -207,6 +291,18 @@ d('app log (real Postgres)', () => {
     expect(wrong.statusCode).toBe(400);
     const missing = await clientLog({ detail: {} });
     expect(missing.statusCode).toBe(400);
+  });
+
+  it('answers malformed JSON with invalid_input and no echo', async () => {
+    const r = await app.inject({
+      method: 'POST',
+      url: '/api/client-log',
+      headers: { 'content-type': 'application/json', 'fly-client-ip': nextIp() },
+      payload: '{"message":"leak-me-xyz',
+    });
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: 'invalid_input' });
+    expect(r.body).not.toContain('leak-me-xyz');
   });
 
   it('requires application/json', async () => {
