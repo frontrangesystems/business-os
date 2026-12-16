@@ -47,7 +47,8 @@ export function Dashboard(): JSX.Element {
             </div>
           </div>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-2">
+          // minmax(0,1fr): a long, truncated line can't widen its column past the screen.
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
             {cards.map((c) => (
               <CardTile key={c.moduleSlug} card={c} />
             ))}
@@ -60,7 +61,7 @@ export function Dashboard(): JSX.Element {
 
 function CardTile({ card }: { card: DashboardCard }): JSX.Element {
   return (
-    <section className="card flex flex-col p-6">
+    <section className="card flex min-w-0 flex-col p-6">
       <div className="mb-4">
         <h2 className="section-heading">{card.title}</h2>
         {card.summary && (
