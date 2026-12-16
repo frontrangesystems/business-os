@@ -74,12 +74,14 @@ async function notifyAgentRefresh(db: Db, slug: string): Promise<void> {
  * 'everyone' (fail-open for *visibility* only — never for write authz, which is
  * always requireRole-gated server-side).
  */
-type WireAudience = { kind: 'everyone' } | { kind: 'admins' };
+type WireAudience = { kind: 'everyone' } | { kind: 'admins' } | { kind: 'roles'; roles: string[] };
 
 function normalizeAudience(value: unknown): WireAudience {
   if (value && typeof value === 'object' && 'kind' in value) {
     const kind = (value as { kind?: unknown }).kind;
     if (kind === 'admins') return { kind: 'admins' };
+    const roles = (value as { roles?: unknown }).roles;
+    if (kind === 'roles' && Array.isArray(roles)) return { kind: 'roles', roles: roles.filter((r): r is string => typeof r === 'string') };
   }
   // everyone, departments (V1), or unknown → everyone
   return { kind: 'everyone' };

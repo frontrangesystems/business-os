@@ -47,6 +47,8 @@ import type {
 export type AudienceTag =
   | { kind: 'everyone' }
   | { kind: 'admins' }
+  /** Users holding any of these roles (admins always included). The nav hides the page from everyone else and its route sends them home. */
+  | { kind: 'roles'; roles: string[] }
   | { kind: 'departments'; departments: string[] };
 
 export interface ModuleManifest<TSettings extends z.ZodTypeAny = z.ZodTypeAny> {

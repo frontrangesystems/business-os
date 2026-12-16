@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth';
 import { logoToneClass, useBranding } from '../lib/branding';
 import { Api, type WireAudience } from '../lib/api';
 import { NavIcon } from './NavIcon';
+import { canSee, isFocused, useNavPolicy } from '../lib/nav-policy';
 
 interface ModuleNav {
   slug: string;
@@ -148,12 +149,14 @@ export function Shell(): JSX.Element {
 
   // Filter module nav by AudienceTag. A module is hidden entirely when admin-only
   // and the user isn't an admin; otherwise individual pages are filtered.
+  const roles = state.kind === 'authenticated' ? state.user.roles : [];
+  const focused = isFocused(useNavPolicy(), roles);
   const visibleModules = modules
-    .filter((m) => isVisibleTo(m.defaultAudience, isAdmin))
+    .filter((m) => isVisibleTo(m.defaultAudience, isAdmin) && canSee(m.defaultAudience, roles))
     .map((m) => ({
       ...m,
       pages: m.pages.filter((p) =>
-        isVisibleTo(p.audience ?? m.defaultAudience, isAdmin),
+        isVisibleTo(p.audience ?? m.defaultAudience, isAdmin) && canSee(p.audience ?? m.defaultAudience, roles),
       ),
     }));
 
@@ -233,13 +236,13 @@ export function Shell(): JSX.Element {
           </div>
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 p-3 text-sm">
-          <NavItem to="/dashboard" icon="layout-dashboard">Dashboard</NavItem>
-          <NavItem to="/agents" icon="bot">Agents</NavItem>
+          {!focused && <NavItem to="/dashboard" icon="layout-dashboard">Dashboard</NavItem>}
+          {!focused && <NavItem to="/agents" icon="bot">Agents</NavItem>}
           {/* Connectors/Providers are an admin-only area — all writes there are
               requireRole('admin')-gated server-side, so hide the nav entry from
               non-admins (the route is guarded too). */}
           {isAdmin && <NavItem to="/connectors" icon="plug">Connectors</NavItem>}
-          {visibleModules.length > 0 && <SidebarLabel>Modules</SidebarLabel>}
+          {visibleModules.length > 0 && !focused && <SidebarLabel>Modules</SidebarLabel>}
           {visibleModules.map((m) =>
             m.pages.length === 0 ? (
               <NavItem key={m.slug} to={`/modules/${m.slug}`} icon="briefcase">
@@ -261,10 +264,10 @@ export function Shell(): JSX.Element {
                 ))
             ),
           )}
-          <SidebarLabel>Operator</SidebarLabel>
+          {!focused && <SidebarLabel>Operator</SidebarLabel>}
           {isAdmin && <NavItem to="/status" icon="activity">Status</NavItem>}
           {isAdmin && <NavItem to="/logs" icon="file-text">Logs</NavItem>}
-          <NavItem to="/audit" icon="scroll-text">Audit log</NavItem>
+          {!focused && <NavItem to="/audit" icon="scroll-text">Audit log</NavItem>}
           {isAdmin && <NavItem to="/modules-admin" icon="boxes">Modules</NavItem>}
           {isAdmin && <NavItem to="/users" icon="user-cog">Users</NavItem>}
           <NavItem to="/settings" icon="user-circle">{isAdmin ? 'Account & system' : 'Account'}</NavItem>
