@@ -81,8 +81,10 @@ export function createOperatorApp(options: CreateOperatorAppOptions = {}): {
   function Home(): JSX.Element {
     const { state } = useAuth();
     const roles = state.kind === 'authenticated' ? state.user.roles : [];
-    const first = isFocused(useNavPolicy(), roles) ? pages.find((p) => canSee(p.audience, roles)) : undefined;
-    return <Navigate to={first?.to ?? '/dashboard'} replace />;
+    const focused = isFocused(useNavPolicy(), roles);
+    const first = focused ? pages.find((p) => canSee(p.audience, roles)) : undefined;
+    // A focused user with no page of their own goes to Account, never back to a page that sends them home.
+    return <Navigate to={first?.to ?? (focused ? '/settings' : '/dashboard')} replace />;
   }
   /** A page this user's roles can't see sends them home instead (the nav doesn't list it either). */
   function RequireAudience({ audience, children }: { audience?: { kind: string; roles?: string[] }; children: ReactNode }): JSX.Element {
