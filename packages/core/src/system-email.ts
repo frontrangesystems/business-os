@@ -186,3 +186,42 @@ export async function sendTestEmail(deps: SystemEmailDeps, to: string): Promise<
     html: '<p>System email is working. Password resets and invites will send from this address.</p>',
   });
 }
+
+/** Escapes text for an HTML email body. Feedback is user-written, so it never goes in raw. */
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export interface FeedbackEmail {
+  userLabel: string;
+  kind: 'problem' | 'idea';
+  page: string | null;
+  message: string;
+  /** Absolute link to the admin Feedback page. */
+  feedbackUrl: string;
+}
+
+/**
+ * Tells the operator about one new feedback item. Subject: "Feedback from
+ * <user>: <first 60 chars>". Returns false (with a warning) with no Resend key.
+ */
+export async function sendFeedbackEmail(deps: SystemEmailDeps, to: string, item: FeedbackEmail): Promise<boolean> {
+  const oneLine = item.message.replace(/\s+/g, ' ').trim();
+  const head = oneLine.length > 60 ? `${oneLine.slice(0, 60)}…` : oneLine;
+  const kind = item.kind === 'problem' ? "Something's wrong" : 'An idea';
+  return sendSystemEmail(deps, {
+    to,
+    subject: `Feedback from ${item.userLabel}: ${head}`,
+    html: `
+      <p><strong>${escapeHtml(kind)}</strong> from ${escapeHtml(item.userLabel)}</p>
+      <p>Page: ${item.page ? escapeHtml(item.page) : 'unknown'}</p>
+      <p style="white-space:pre-wrap;">${escapeHtml(item.message)}</p>
+      <p><a href="${escapeHtml(item.feedbackUrl)}">Open the Feedback page</a></p>
+    `,
+  });
+}

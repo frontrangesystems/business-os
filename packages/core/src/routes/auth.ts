@@ -17,6 +17,7 @@ import {
   clearUserTotpSecret,
   verifyTotpCode,
 } from '../auth/index.js';
+import { publicOrigin } from '../public-origin.js';
 
 /**
  * Auth routes.
@@ -204,16 +205,8 @@ export function registerAuthRoutes(app: FastifyInstance): void {
       );
 
       // Send the reset email via Resend (no-ops when no Resend key is configured).
-      // Derive the origin from the request: trust X-Forwarded-Proto (set by Fly.io's
-      // proxy) for the scheme, and Host for the hostname. PUBLIC_URL overrides both
-      // when set (useful for local dev tunnels or custom domains).
-      const publicUrl = process.env['PUBLIC_URL'];
-      const origin = publicUrl ?? (() => {
-        const proto = (req.headers['x-forwarded-proto'] as string | undefined) ?? req.protocol ?? 'https';
-        const host = req.headers['host'] ?? 'localhost';
-        return `${proto}://${host}`;
-      })();
-      const resetUrl = `${origin}/reset?token=${issued.token}`;
+      // publicOrigin: deps.publicUrl, then PUBLIC_URL, then the request's proto and host.
+      const resetUrl = `${publicOrigin(req)}/reset?token=${issued.token}`;
       await sendPasswordResetEmail(req.deps, parsed.data.email, resetUrl).catch((err: unknown) => {
         // Log but don't fail the request — user still gets { ok: true }.
         req.log.error({ err }, 'failed to send password reset email');

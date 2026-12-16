@@ -260,6 +260,46 @@ export const appLog = pgTable(
 );
 
 // -----------------------------------------------------------------------------
+// feedback — problems and ideas people send from inside the app
+// -----------------------------------------------------------------------------
+
+// The values the 0007 CHECKs allow. The limits (message length, note length)
+// live in business-os-api-contract's feedbackContract; core's tests check the
+// lists below match it.
+const FEEDBACK_KINDS = ['problem', 'idea'] as const;
+const FEEDBACK_STATUSES = ['new', 'planned', 'doing', 'done', 'wont'] as const;
+
+/**
+ * One row per item sent from the in-app Feedback dialog. `userLabel` is the
+ * sender's name or email at the time, so the row still reads right after the
+ * user changes or is deleted. Admins triage on the Feedback page (status and
+ * a note); those changes are audit-logged without the message text.
+ */
+export const feedback = pgTable(
+  'feedback',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    userLabel: text('user_label').notNull(),
+    /** Path only; the query string is stripped before insert. */
+    page: text('page'),
+    kind: text('kind', { enum: FEEDBACK_KINDS }).notNull(),
+    /** 1 to 4000 chars (CHECK in the migration). */
+    message: text('message').notNull(),
+    status: text('status', { enum: FEEDBACK_STATUSES }).notNull().default('new'),
+    adminNote: text('admin_note'),
+    /** { version?, userAgent? } */
+    detail: jsonb('detail'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => ({
+    statusCreatedIdx: index('feedback_status_created_idx').on(t.status, t.createdAt.desc()),
+  }),
+);
+
+// -----------------------------------------------------------------------------
 // agent runs — every scheduled or manual run records its outcome
 // -----------------------------------------------------------------------------
 
@@ -361,6 +401,8 @@ export type AuditLogRow = typeof auditLog.$inferSelect;
 export type NewAuditLogRow = typeof auditLog.$inferInsert;
 export type AppLogRow = typeof appLog.$inferSelect;
 export type NewAppLogRow = typeof appLog.$inferInsert;
+export type FeedbackRow = typeof feedback.$inferSelect;
+export type NewFeedbackRow = typeof feedback.$inferInsert;
 export type AgentRun = typeof agentRuns.$inferSelect;
 export type NewAgentRun = typeof agentRuns.$inferInsert;
 export type PendingAction = typeof pendingActions.$inferSelect;

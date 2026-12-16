@@ -12,6 +12,7 @@ import { requireUser, requireRole } from './_require-user.js';
 import { hashPassword } from '../auth/passwords.js';
 import { issuePasswordResetToken, INVITE_TTL_MS } from '../auth/password-reset.js';
 import { sendInviteEmail } from '../system-email.js';
+import { publicOrigin } from '../public-origin.js';
 
 /**
  * Admin-driven user management.
@@ -182,10 +183,7 @@ export function registerUserRoutes(
     const issued = await issuePasswordResetToken(req.deps.db, normalizedEmail, INVITE_TTL_MS);
     let inviteSent = false;
     if (issued) {
-      const proto = (req.headers['x-forwarded-proto'] as string | undefined) ?? req.protocol ?? 'https';
-      const host = req.headers['host'] ?? 'localhost';
-      const origin = process.env['PUBLIC_URL'] ?? `${proto}://${host}`;
-      const resetUrl = `${origin}/reset?token=${issued.token}`;
+      const resetUrl = `${publicOrigin(req)}/reset?token=${issued.token}`;
       const appName = req.deps.issuer ?? 'Business OS';
       inviteSent = await sendInviteEmail(req.deps, normalizedEmail, resetUrl, appName).catch((err: unknown) => {
         req.log.error({ err }, 'failed to send invite email to new user');
