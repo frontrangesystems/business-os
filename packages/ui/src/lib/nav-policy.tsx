@@ -1,3 +1,4 @@
+import type { NavGroup } from './nav-groups';
 import { createContext, useContext, type ReactNode } from 'react';
 
 /**
@@ -9,6 +10,8 @@ import { createContext, useContext, type ReactNode } from 'react';
  */
 export interface NavPolicy {
   focusedRoles: string[];
+  /** The sidebar's groups. Omitted: the framework's own pages around one list of module pages. */
+  groups?: NavGroup[];
 }
 
 type Audience = { kind: string; roles?: string[] } | undefined;
