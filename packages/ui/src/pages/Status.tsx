@@ -81,6 +81,7 @@ export function Status(): JSX.Element {
             {data.recentRuns.length === 0 ? (
               <EmptyBlock>No runs yet. Open an agent and click "Run now".</EmptyBlock>
             ) : (
+              <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-[11px] uppercase tracking-wider text-ink-500 dark:text-ink-400">
                   <tr>
@@ -123,6 +124,7 @@ export function Status(): JSX.Element {
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </section>
 

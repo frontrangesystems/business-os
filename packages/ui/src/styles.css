@@ -65,6 +65,10 @@
 }
 
 @layer base {
+  html {
+    /* The page scrolls under a sticky top bar (60px): keep jump targets and focused fields clear of it. */
+    scroll-padding-top: 4.5rem;
+  }
   html,
   body,
   #root {

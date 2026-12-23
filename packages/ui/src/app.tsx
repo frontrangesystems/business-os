@@ -24,10 +24,12 @@ import { installClientErrorReporting } from './lib/client-log';
 import { Logs } from './pages/Logs';
 import { Feedback } from './pages/Feedback';
 import { canSee, isFocused, NavPolicyProvider, useNavPolicy } from './lib/nav-policy';
+import type { NavGroup } from './lib/nav-groups';
 import { useAuth } from './lib/auth';
 import type { ReactNode } from 'react';
 import type { ModuleUiPage } from '@frontrangesystems/business-os-module-sdk';
 
+export type { NavGroup } from './lib/nav-groups';
 export { reportClientError, type ClientErrorReport } from './lib/client-log';
 
 /**
@@ -59,6 +61,12 @@ export interface CreateOperatorAppOptions {
    * plus Account, and lands on the first of those instead of the Dashboard.
    */
   focusedRoles?: string[];
+  /**
+   * Arranges the sidebar into groups, some closed until opened. Groups only
+   * sort what a user may already see; a page in no group shows under "More".
+   * Focused users keep one plain list.
+   */
+  navGroups?: NavGroup[];
 }
 
 /**
@@ -75,7 +83,7 @@ export function createOperatorApp(options: CreateOperatorAppOptions = {}): {
 } {
   const modules = options.modules ?? [];
   const branding = options.branding ?? null;
-  const navPolicy = { focusedRoles: options.focusedRoles ?? [] };
+  const navPolicy = { focusedRoles: options.focusedRoles ?? [], groups: options.navGroups };
   const pages = modules.flatMap((m) => m.pages.filter((p) => p.navLabel).map((p) => ({ audience: p.audience, to: `/modules/${m.slug}${p.path ? '/' + p.path : ''}` })));
 
   /** Where someone starts: a focused user's first page, everyone else the Dashboard. */
