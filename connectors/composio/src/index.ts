@@ -73,6 +73,27 @@ export interface CreateConnectionLinkResult {
   redirectUrl: string;
 }
 
+export interface ProxyParams {
+  connectedAccountId: string;
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** Absolute URL on the provider's own domain, or a path on the toolkit's base URL. */
+  endpoint: string;
+  query?: Record<string, string>;
+  headers?: Record<string, string>;
+  body?: unknown;
+  timeoutMs?: number;
+}
+
+/**
+ * The provider's own answer: a refusal arrives as its status, not as an
+ * error. A 408 or 5xx here is no proof a write didn't happen, so treat it
+ * like 'outcome-unknown'.
+ */
+export interface ProxyResult<TData = unknown> {
+  status: number;
+  data: TData;
+}
+
 export type ManagedAuthConfig = {
   id: string;
   toolkit: string;
@@ -94,6 +115,10 @@ export class ComposioSubstrateError extends Error {
       | 'tool-not-found'
       | 'tool-execution-failed'
       | 'rate-limited'
+      /** Composio refused the API key, or the key lacks the permission. */
+      | 'key-refused'
+      /** No clear answer: the request may have been carried out. Never retry a write on this. */
+      | 'outcome-unknown'
       | 'unknown',
     message: string,
     options?: { cause?: unknown },
@@ -117,7 +142,14 @@ export class ComposioSubstrate implements ExternalOAuthBroker {
     this.client = new Composio({
       apiKey: opts.apiKey,
       toolkitVersions: { ...DEFAULT_TOOLKIT_VERSIONS, ...opts.toolkitVersions },
+      // Telemetry is one per process and its error reports carry messages, so every substrate turns it off.
+      allowTracking: false,
+      // Otherwise every new client asks npm for the latest version.
+      disableVersionCheck: true,
     });
+    // At debug (COMPOSIO_LOG) the client logs request and reply bodies. Never set
+    // COMPOSIO_LOG_LEVEL=debug in production either: the SDK then logs the API key.
+    this.client.getClient().logLevel = 'warn';
   }
 
   /**
@@ -140,6 +172,95 @@ export class ComposioSubstrate implements ExternalOAuthBroker {
       return { id: created.id, toolkit };
     } catch (e) {
       throw wrapError(e, `find-or-create-auth-config(${toolkit})`);
+    }
+  }
+
+  /**
+   * Find the managed-auth config called `name`, or create it asking for only
+   * `scopes`. Put a version in the name: an existing config keeps the scopes
+   * it was made with, so new scopes need a new name. In a Composio project
+   * shared with other connectors, findOrCreateManagedAuthConfig may pick this
+   * one up; give the install its own project. A create that Composio answers
+   * badly may be retried and leave a twin: same name, same scopes, harmless.
+   */
+  async findOrCreateScopedAuthConfig(p: { toolkit: string; name: string; scopes: string[] }): Promise<ManagedAuthConfig> {
+    try {
+      let cursor: string | undefined;
+      const asked = new Set<string | undefined>();
+      do {
+        asked.add(cursor);
+        const page = await this.client.authConfigs.list({ toolkit: p.toolkit, ...(cursor ? { cursor } : {}) });
+        const hit = page.items?.find((c) => c.name === p.name);
+        if (hit) return { id: hit.id, toolkit: p.toolkit };
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor && !asked.has(cursor));
+      const created = await this.client.authConfigs.create(p.toolkit, {
+        type: 'use_composio_managed_auth',
+        name: p.name,
+        credentials: { scopes: p.scopes },
+      });
+      return { id: created.id, toolkit: p.toolkit };
+    } catch (e) {
+      throw plainError(e, `find-or-create-scoped-auth-config(${p.toolkit})`);
+    }
+  }
+
+  /** One connection's status by id ('ACTIVE' once someone has signed in), or null if there's no such connection. */
+  async getConnection(connectedAccountId: string): Promise<{ id: string; status: string } | null> {
+    needId(connectedAccountId);
+    try {
+      const c = await this.client.getClient().connectedAccounts.retrieve(connectedAccountId);
+      if (typeof c?.id !== 'string' || typeof c.status !== 'string') throw new Error('not a connection');
+      return { id: c.id, status: c.status };
+    } catch (e) {
+      if (statusOf(e) === 404) return null;
+      throw plainError(e, 'get-connection');
+    }
+  }
+
+  /** Delete a connection at Composio. The provider may still list the app until it's removed there. */
+  async deleteConnection(connectedAccountId: string): Promise<void> {
+    needId(connectedAccountId);
+    try {
+      await this.client.getClient().connectedAccounts.delete(connectedAccountId);
+    } catch (e) {
+      if (statusOf(e) === 404) return;
+      throw plainError(e, 'delete-connection');
+    }
+  }
+
+  /**
+   * Send one request to the provider's own API as the connected account,
+   * for what the toolkit's tools don't cover. The API key needs Composio's
+   * "Proxy execute" permission.
+   *
+   * Exactly one attempt. The SDK's `tools.proxyExecute` retries twice on
+   * timeouts and 5xx with no idempotency key, which could send an email
+   * three times, so this goes to the client underneath with retries off.
+   */
+  async proxy<TData = unknown>(p: ProxyParams): Promise<ProxyResult<TData>> {
+    needId(p.connectedAccountId);
+    const ms = p.timeoutMs ?? 60_000;
+    const list = (from: Record<string, string> | undefined, type: 'header' | 'query') =>
+      Object.entries(from ?? {}).map(([name, value]) => ({ name, value, type }));
+    try {
+      const out = await this.client.getClient().tools.proxy(
+        {
+          endpoint: p.endpoint,
+          method: p.method,
+          connected_account_id: p.connectedAccountId,
+          parameters: [...list(p.query, 'query'), ...list(p.headers, 'header')],
+          ...(p.body === undefined ? {} : { body: p.body as Record<string, unknown> }),
+        },
+        // The client's own timeout ends at the headers; the signal covers a stalled body too.
+        // A redirect would replay the request, API key included, somewhere else.
+        { maxRetries: 0, timeout: ms, signal: AbortSignal.timeout(ms), fetchOptions: { redirect: 'error' } },
+      );
+      // A page from something in between, not Composio's answer.
+      if (!Number.isInteger(out?.status)) throw new Error('no status');
+      return { status: out.status, data: out.data as TData };
+    } catch (e) {
+      throw plainError(e, 'proxy');
     }
   }
 
@@ -260,6 +381,35 @@ export class ComposioSubstrate implements ExternalOAuthBroker {
 // -----------------------------------------------------------------------------
 // Error mapping
 // -----------------------------------------------------------------------------
+
+/** Without an id Composio falls back to the project's default account: someone else's mailbox. */
+function needId(connectedAccountId: string): void {
+  if (!connectedAccountId?.trim()) throw new ComposioSubstrateError('connection-not-found', 'composio: connectedAccountId is required');
+}
+
+function statusOf(e: unknown): number | undefined {
+  const status = (e as { status?: unknown } | null)?.status;
+  return typeof status === 'number' ? status : undefined;
+}
+
+/**
+ * An error from the client underneath, in our words. Its message and cause
+ * can hold the request or the provider's reply (someone's mail), so neither
+ * is kept: only the status and Composio's own error slug.
+ */
+function plainError(e: unknown, op: string): ComposioSubstrateError {
+  const status = statusOf(e);
+  const slug = (e as { error?: { error?: { slug?: unknown } } } | null)?.error?.error?.slug;
+  const name = typeof slug === 'string' && /^[A-Za-z0-9_]{1,80}$/.test(slug) ? slug : '';
+  const kind: ComposioSubstrateError['kind'] =
+    status === undefined || status === 408 || status === 409 || status >= 500 ? 'outcome-unknown'
+    : /connect|account/i.test(name) && /expired|inactive|refresh/i.test(name) ? 'connection-expired'
+    : status === 401 || status === 403 ? 'key-refused'
+    : status === 404 ? 'connection-not-found'
+    : status === 429 ? 'rate-limited'
+    : 'unknown';
+  return new ComposioSubstrateError(kind, `composio.${op}: ${kind}${status ? ` (${status}${name ? ` ${name}` : ''})` : ''}`);
+}
 
 function wrapError(e: unknown, op: string): ComposioSubstrateError {
   if (e instanceof ComposioSubstrateError) return e;

@@ -25,6 +25,7 @@ vi.mock('@composio/core', () => ({
     authConfigs = { list: listAuthConfigs, create: createAuthConfig };
     connectedAccounts = { link: linkConn, list: listConn };
     tools = { execute: executeTool };
+    getClient() { return {}; }
   },
   ComposioError: FakeComposioError,
 }));
@@ -42,6 +43,23 @@ describe('ComposioSubstrate', () => {
     linkConn.mockReset();
     listConn.mockReset();
     executeTool.mockReset();
+  });
+
+  it('finds a scoped auth config by name on any page, or makes one with only those scopes', async () => {
+    const s = new ComposioSubstrate({ apiKey: 'k' });
+    const want = { toolkit: 'outlook', name: 'mine-v1', scopes: ['Mail.Send'] };
+    listAuthConfigs.mockResolvedValueOnce({ items: [{ id: 'a', name: 'someone-else' }], nextCursor: 'n' }).mockResolvedValueOnce({ items: [{ id: 'b', name: 'mine-v1' }] });
+    expect(await s.findOrCreateScopedAuthConfig(want)).toEqual({ id: 'b', toolkit: 'outlook' });
+    expect(createAuthConfig).not.toHaveBeenCalled();
+    listAuthConfigs.mockResolvedValueOnce({ items: [{ id: 'a', name: 'someone-else' }] });
+    createAuthConfig.mockResolvedValueOnce({ id: 'c' });
+    expect(await s.findOrCreateScopedAuthConfig(want)).toEqual({ id: 'c', toolkit: 'outlook' });
+    expect(createAuthConfig).toHaveBeenCalledWith('outlook', { type: 'use_composio_managed_auth', name: 'mine-v1', credentials: { scopes: ['Mail.Send'] } });
+  });
+
+  it('turns telemetry and the npm version check off', () => {
+    const { opts } = (new ComposioSubstrate({ apiKey: 'k' }) as unknown as { client: { opts: unknown } }).client;
+    expect(opts).toMatchObject({ allowTracking: false, disableVersionCheck: true });
   });
 
   it('requires an apiKey', () => {
